@@ -3,13 +3,17 @@
 Menüleisten-App für macOS, die einen **IKEA IDÅSEN** (und vermutlich andere Linak-Bluetooth-Tische) steuert und dich regelmäßig zwischen Sitzen und Stehen wechseln lässt. In Swift, ohne Fremdbibliotheken.
 
 ## Voraussetzungen
-- Mac mit Apple-Chip, macOS 14 oder neuer
-- Entwicklerwerkzeuge: `xcode-select --install`
+Mac mit Apple-Chip, macOS 14 oder neuer. Zum Selbstbauen zusätzlich die Entwicklerwerkzeuge: `xcode-select --install`.
 
 ## Installieren
-1. `sh build.sh` testet die Logik und baut `build/DeskShift.app`.
-2. Die App in „Programme“ ziehen und öffnen.
-3. Bluetooth erlauben, am Bedienteil die Bluetooth-Taste gedrückt halten und die Kopplung bestätigen.
+1. Unter [Releases](https://github.com/fbnystn/DeskShift/releases/latest) die neueste `DeskShift-….zip` laden, entpacken und `DeskShift.app` in „Programme“ ziehen. Die App ist signiert und von Apple notarisiert.
+2. Öffnen, Bluetooth erlauben, am Bedienteil die Bluetooth-Taste gedrückt halten und die Kopplung bestätigen.
+
+## Selbst bauen
+`sh build.sh` testet die Logik und baut `build/DeskShift.app`, ad hoc signiert für den eigenen Mac.
+
+## Neue Version veröffentlichen
+Einen Tag wie `v1.1` pushen. Der Workflow `.github/workflows/release.yml` baut, signiert mit der Developer ID, notarisiert und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Bedienen
 - **Positionen:** „Sitzen“ oder „Stehen“ anklicken, um dorthin zu fahren. Das Symbol daneben speichert die aktuelle Höhe. „Hoch“ und „Runter“ gedrückt halten.

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
   <key>CFBundleIdentifier</key><string>io.github.fbnystn.deskshift</string>
   <key>CFBundleName</key><string>DeskShift</string>
   <key>CFBundleExecutable</key><string>DeskShift</string>
@@ -8,5 +10,5 @@
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSBluetoothAlwaysUsageDescription</key><string>Verbindet sich mit deinem Schreibtisch, um die Höhe zu verstellen.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Connects to your desk to adjust its height.</string>
 </dict></plist>

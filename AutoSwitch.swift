@@ -42,7 +42,7 @@ final class AutoController: ObservableObject {
             let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) // any input
             if let target = state.update(now: now, height: height, idle: idle) { desk.move(to: target) }
             let target = state.target(for: height)
-            targetName = (target == state.standing ? "Stehen" : "Sitzen") + " (\(centimeters(target)))"
+            targetName = (target == state.standing ? String(localized: "Stand") : String(localized: "Sit")) + " (\(centimeters(target)))"
         }
         countdown = state.warningEnds.map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) }
         canPostpone = state.canPostpone
@@ -62,7 +62,7 @@ final class AutoController: ObservableObject {
         }
         panel.orderFrontRegardless()
         NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
-            .announcement: "Der Tisch fährt gleich auf \(targetName)",
+            .announcement: String(localized: "The desk will move to \(targetName) shortly"),
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
     }
@@ -93,14 +93,14 @@ struct Warning: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("In \(auto.countdown ?? 0) s fährt der Tisch auf \(auto.targetName)", systemImage: "arrow.up.arrow.down")
+            Label("Desk moves to \(auto.targetName) in \(auto.countdown ?? 0) s", systemImage: "arrow.up.arrow.down")
                 .font(.headline.monospacedDigit())
             HStack {
-                Button("Jetzt fahren") { auto.moveNow() }
+                Button("Move now") { auto.moveNow() }
                 if auto.canPostpone {
-                    Button("Später verstellen") { auto.postpone() }
+                    Button("Move later") { auto.postpone() }
                 } else {
-                    Text("Kein weiteres Verschieben").foregroundStyle(.secondary)
+                    Text("Can’t postpone again").foregroundStyle(.secondary)
                 }
             }
             .controlSize(.large)

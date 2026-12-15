@@ -1,0 +1,32 @@
+/* Menü */
+"Reconnect" = "Neu verbinden";
+"Sit" = "Sitzen";
+"Stand" = "Stehen";
+"Up" = "Hoch";
+"Down" = "Runter";
+"Automatic switching" = "Automatischer Wechsel";
+"Sitting: %lld min" = "Sitzen: %lld min";
+"Standing: %lld min" = "Stehen: %lld min";
+"Save a sitting and a standing height first" = "Erst Sitz- und Stehhöhe speichern";
+"Quit" = "Beenden";
+"Save current height as “%@”" = "Aktuelle Höhe als „%@“ speichern";
+"Save current height as %@" = "Aktuelle Höhe als %@ speichern";
+"Press and hold" = "Gedrückt halten";
+
+/* Vorwarnung */
+"The desk will move to %@ shortly" = "Der Tisch fährt gleich auf %@";
+"Desk moves to %@ in %lld s" = "In %2$lld s fährt der Tisch auf %1$@";
+"Move now" = "Jetzt fahren";
+"Move later" = "Später verstellen";
+"Can’t postpone again" = "Kein weiteres Verschieben";
+
+/* Status */
+"Starting Bluetooth …" = "Bluetooth startet …";
+"Looking for desk …" = "Suche Schreibtisch …";
+"Connecting to desk …" = "Verbinde mit Schreibtisch …";
+"Allow Bluetooth in System Settings under Privacy & Security" = "Bluetooth in den Systemeinstellungen unter „Datenschutz & Sicherheit“ erlauben";
+"Bluetooth is turned off" = "Bluetooth ist ausgeschaltet";
+"Bluetooth is not available" = "Bluetooth nicht verfügbar";
+"Disconnected" = "Verbindung getrennt";
+"Hold the Bluetooth button on the desk, then reconnect" = "Bluetooth-Taste am Tisch gedrückt halten, dann neu verbinden";
+"Connected" = "Verbunden";

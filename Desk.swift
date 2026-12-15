@@ -3,7 +3,7 @@ import os
 
 final class Desk: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     @Published private(set) var height: Int?
-    @Published private(set) var status = "Bluetooth startet …" {
+    @Published private(set) var status = String(localized: "Starting Bluetooth …") {
         didSet { if status != oldValue { log.notice("\(self.status, privacy: .public)") } }
     }
 
@@ -94,7 +94,7 @@ final class Desk: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     // shortcut: takes the first desk found, remember its identifier if several are in range
     private func search() {
         guard central.state == .poweredOn else { return }
-        status = "Suche Schreibtisch …"
+        status = String(localized: "Looking for desk …")
         if let known = central.retrieveConnectedPeripherals(withServices: [control]).first {
             connect(known)
         } else {
@@ -106,7 +106,7 @@ final class Desk: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         central.stopScan()
         peripheral = p
         p.delegate = self
-        status = "Verbinde mit \(p.name ?? "Schreibtisch") …"
+        status = String(localized: "Connecting to desk …")
         central.connect(p)
     }
 
@@ -114,9 +114,9 @@ final class Desk: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         reset()
         switch central.state {
         case .poweredOn: search()
-        case .unauthorized: status = "Bluetooth in den Systemeinstellungen unter Datenschutz erlauben"
-        case .poweredOff: status = "Bluetooth ist ausgeschaltet"
-        default: status = "Bluetooth nicht verfügbar"
+        case .unauthorized: status = String(localized: "Allow Bluetooth in System Settings under Privacy & Security")
+        case .poweredOff: status = String(localized: "Bluetooth is turned off")
+        default: status = String(localized: "Bluetooth is not available")
         }
     }
 
@@ -133,9 +133,9 @@ final class Desk: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func lost(_ p: CBPeripheral, _ error: Error?) {
         guard p == peripheral else { return } // already replaced by reconnect()
-        log.notice("Verbindung getrennt: \(error?.localizedDescription ?? "-", privacy: .public)")
+        log.notice("Disconnected: \(error?.localizedDescription ?? "-", privacy: .public)")
         reset()
-        status = "Verbindung getrennt"
+        status = String(localized: "Disconnected")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             if self?.peripheral == nil { self?.search() }
         }
@@ -162,16 +162,16 @@ final class Desk: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == position else { return }
         if let error {
-            log.error("Lesen: \(error.localizedDescription, privacy: .public)")
-            status = "Bluetooth-Taste am Tisch gedrückt halten, dann neu verbinden"
+            log.error("Read: \(error.localizedDescription, privacy: .public)")
+            status = String(localized: "Hold the Bluetooth button on the desk, then reconnect")
         } else if let sample = c.value.flatMap(parseSample) {
             height = sample.height
             speed = sample.speed
-            status = "Verbunden"
+            status = String(localized: "Connected")
         }
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
-        if let error { log.error("Schreiben \(c.uuid, privacy: .public): \(error.localizedDescription, privacy: .public)") }
+        if let error { log.error("Write \(c.uuid, privacy: .public): \(error.localizedDescription, privacy: .public)") }
     }
 }

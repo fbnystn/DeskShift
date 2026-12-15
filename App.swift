@@ -35,14 +35,14 @@ struct Panel: View {
             Text(desk.height.map(centimeters) ?? "–").font(.title.monospacedDigit())
             if !desk.isReady {
                 Text(desk.status).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Neu verbinden") { desk.reconnect() }
+                Button("Reconnect") { desk.reconnect() }
             }
             Group {
-                preset("Sitzen", $sitting)
-                preset("Stehen", $standing)
+                preset(String(localized: "Sit"), $sitting)
+                preset(String(localized: "Stand"), $standing)
                 HStack {
-                    holdButton("Hoch", "chevron.up", up: true)
-                    holdButton("Runter", "chevron.down", up: false)
+                    holdButton("Up", "chevron.up", up: true)
+                    holdButton("Down", "chevron.down", up: false)
                 }
                 Button { desk.stop() } label: { Label("Stopp", systemImage: "stop.fill").frame(maxWidth: .infinity) }
                     .tint(.red)
@@ -50,16 +50,16 @@ struct Panel: View {
             }
             .disabled(!desk.isReady)
             Divider()
-            Toggle("Automatischer Wechsel", isOn: $autoOn).toggleStyle(.switch)
+            Toggle("Automatic switching", isOn: $autoOn).toggleStyle(.switch)
             if autoOn {
-                Stepper("Sitzen: \(sitMinutes) min", value: $sitMinutes, in: 5...180, step: 5)
-                Stepper("Stehen: \(standMinutes) min", value: $standMinutes, in: 5...120, step: 5)
+                Stepper("Sitting: \(sitMinutes) min", value: $sitMinutes, in: 5...180, step: 5)
+                Stepper("Standing: \(standMinutes) min", value: $standMinutes, in: 5...120, step: 5)
                 if sitting < 0 || standing < 0 {
-                    Text("Erst Sitz- und Stehhöhe speichern").font(.callout).foregroundStyle(.secondary)
+                    Text("Save a sitting and a standing height first").font(.callout).foregroundStyle(.secondary)
                 }
             }
             Divider()
-            Button("Beenden") { desk.stop(); NSApp.terminate(nil) }.buttonStyle(.plain)
+            Button("Quit") { desk.stop(); NSApp.terminate(nil) }.buttonStyle(.plain)
         }
         .controlSize(.large)
         .padding()
@@ -77,15 +77,15 @@ struct Panel: View {
             }
             .disabled(saved.wrappedValue < 0)
             Button { if let h = desk.height { saved.wrappedValue = h } } label: { Image(systemName: "square.and.arrow.down") }
-                .help("Aktuelle Höhe als „\(name)“ speichern")
-                .accessibilityLabel("Aktuelle Höhe als \(name) speichern")
+                .help("Save current height as “\(name)”")
+                .accessibilityLabel("Save current height as \(name)")
         }
     }
 
-    private func holdButton(_ name: String, _ icon: String, up: Bool) -> some View {
+    private func holdButton(_ name: LocalizedStringKey, _ icon: String, up: Bool) -> some View {
         Button {} label: { Label(name, systemImage: icon) }
             .buttonStyle(HoldStyle { $0 ? desk.hold(up: up) : desk.stop() })
-            .help("Gedrückt halten")
+            .help("Press and hold")
             // VoiceOver cannot hold a button, so it moves 1 cm instead.
             .accessibilityAction { if let h = desk.height { desk.move(to: h + (up ? 100 : -100)) } }
     }

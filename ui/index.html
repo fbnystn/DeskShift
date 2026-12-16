@@ -21,15 +21,16 @@
       <button id="reconnect" data-t="Reconnect"></button>
     </div>
     <fieldset id="controls">
+      <!-- Standing above sitting, like the desk itself. -->
       <div class="preset">
-        <button id="go-sit" class="go" data-t="Sit"></button>
-        <label class="cm"><input type="number" id="sit-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
-        <button id="save-sit" class="icon" aria-label="">⤓</button>
-      </div>
-      <div class="preset">
-        <button id="go-stand" class="go" data-t="Stand"></button>
+        <button id="go-stand" class="go"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7v7M12 14l-3 7M12 14l3 7M8 10h8"/></svg><span data-t="Stand"></span></button>
         <label class="cm"><input type="number" id="stand-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
         <button id="save-stand" class="icon" aria-label="">⤓</button>
+      </div>
+      <div class="preset">
+        <button id="go-sit" class="go"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6v7M10 9l4 3M6 9v11M6 15h10"/></svg><span data-t="Sit"></span></button>
+        <label class="cm"><input type="number" id="sit-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
+        <button id="save-sit" class="icon" aria-label="">⤓</button>
       </div>
       <div class="row">
         <button id="up" class="hold"><span aria-hidden="true">▲</span> <span data-t="Up"></span></button>
@@ -40,8 +41,8 @@
     <hr>
     <label class="switch"><input type="checkbox" id="auto"> <span data-t="Automatic switching"></span></label>
     <div id="auto-settings">
-      <label class="minutes"><span id="sit-label"></span><input type="number" id="sit-minutes" min="5" max="180" step="5"></label>
-      <label class="minutes"><span id="stand-label"></span><input type="number" id="stand-minutes" min="5" max="120" step="5"></label>
+      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7v7M12 14l-3 7M12 14l3 7M8 10h8"/></svg><span id="stand-label"></span></span><input type="number" id="stand-minutes" min="5" max="120" step="5"></label>
+      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6v7M10 9l4 3M6 9v11M6 15h10"/></svg><span id="sit-label"></span></span><input type="number" id="sit-minutes" min="5" max="180" step="5"></label>
       <p id="missing" class="hint" data-t="Save a sitting and a standing height first" hidden></p>
       <p id="notice" class="hint" hidden></p>
     </div>

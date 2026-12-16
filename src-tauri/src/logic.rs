@@ -162,9 +162,21 @@ pub fn shifted(height: u16, delta: i32) -> u16 {
     (height as i32 + delta).clamp(0, HEIGHT_MAX as i32) as u16
 }
 
+/// Whole seconds left until `ends`, rounded up.
+pub fn seconds_left(ends: f64, now: f64) -> u32 {
+    (ends - now).max(0.0).ceil() as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seconds_left_rounds_up() {
+        assert_eq!(seconds_left(2700.0, 2640.0), 60);
+        assert_eq!(seconds_left(2700.0, 2699.2), 1);
+        assert_eq!(seconds_left(2700.0, 2705.0), 0);
+    }
 
     #[test]
     fn tray_text_shows_height() {

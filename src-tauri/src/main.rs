@@ -1,10 +1,13 @@
 // Hides the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod controller;
 mod desk;
 mod i18n;
+mod idle;
 mod logic;
 mod settings;
+mod warning;
 
 use desk::{Command, DeskState, Status};
 use serde::Serialize;
@@ -24,9 +27,10 @@ pub struct AppState {
     settings_path: PathBuf,
     /// What the automatic switch shows; written by the controller.
     view: Mutex<View>,
+    auto: Mutex<logic::AutoSwitch>,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq)]
 pub struct View {
     pub notice: Option<&'static str>,
     pub countdown: Option<u32>,
@@ -48,7 +52,7 @@ struct UiState {
 }
 
 impl AppState {
-    fn send(&self, command: Command) {
+    pub fn send(&self, command: Command) {
         let _ = self.commands.try_send(command);
     }
 
@@ -202,6 +206,7 @@ fn main() {
                 settings: Mutex::new(settings::load(&settings_path)),
                 settings_path,
                 view: Mutex::new(View::default()),
+                auto: Mutex::new(logic::AutoSwitch::default()),
             });
 
             WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html".into()))
@@ -234,6 +239,7 @@ fn main() {
                 })
                 .build(app)?;
 
+            controller::start(app.handle().clone());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 publish(&handle);

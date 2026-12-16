@@ -116,4 +116,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" DeskShift-* --repo "$GITHUB_REPOSITORY" \
-            --title "DeskShift $GITHUB_REF_NAME" --generate-notes
+            --title "DeskShift $GITHUB_REF_NAME" --generate-notes \
+            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/CODE_SIGNING_POLICY.md) · Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)"

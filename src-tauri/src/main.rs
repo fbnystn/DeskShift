@@ -45,6 +45,8 @@ struct UiState {
     height: Option<String>,
     status: String,
     ready: bool,
+    /// Whether a desk is remembered, so it can be forgotten.
+    paired: bool,
     sitting: Option<String>,
     standing: Option<String>,
     /// Exact heights for the input fields, in centimetres.
@@ -74,8 +76,15 @@ impl AppState {
         let view = self.view.lock().unwrap().clone();
         UiState {
             height: desk.height.map(logic::centimeters),
-            status: i18n::t(desk.status.label()).into(),
+            // Without a remembered desk, searching only finds one in pairing mode.
+            status: i18n::t(if desk.status == Status::Searching && s.desk_id.is_none() {
+                "Hold the Bluetooth button on the desk until it blinks"
+            } else {
+                desk.status.label()
+            })
+            .into(),
             ready: desk.status == Status::Connected && desk.height.is_some(),
+            paired: s.desk_id.is_some(),
             sitting: s.sitting.map(logic::centimeters),
             standing: s.standing.map(logic::centimeters),
             sitting_cm: s.sitting.map(|h| 62.0 + h as f64 / 100.0),
@@ -162,6 +171,13 @@ fn reconnect(state: State<AppState>) {
 }
 
 #[tauri::command]
+fn forget_desk(app: AppHandle, state: State<AppState>) {
+    state.change_settings(|s| s.desk_id = None);
+    state.send(Command::Forget);
+    publish(&app);
+}
+
+#[tauri::command]
 fn save_preset(which: String, app: AppHandle, state: State<AppState>) {
     let Some(h) = state.height() else { return };
     state.change_settings(|s| if which == "sit" { s.sitting = Some(h) } else { s.standing = Some(h) });
@@ -230,7 +246,7 @@ fn main() {
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_preset_cm, set_auto, move_now, postpone, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, move_now, postpone, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus, and a held button must not keep the desk moving.
@@ -289,6 +305,7 @@ fn main() {
             warning::create(app.handle())?;
             controller::start(app.handle().clone());
             let handle = app.handle().clone();
+            let mut known = handle.state::<AppState>().settings.lock().unwrap().desk_id.clone();
             tauri::async_runtime::spawn(async move {
                 publish(&handle);
                 while changes.changed().await.is_ok() {
@@ -296,9 +313,10 @@ fn main() {
                     let desk = changes.borrow().clone();
                     eprintln!("DeskShift: {desk:?}");
                     let state = handle.state::<AppState>();
-                    if desk.id.is_some() && desk.id != state.settings.lock().unwrap().desk_id {
+                    if logic::remember_desk(known.as_deref(), desk.id.as_deref()) {
                         state.change_settings(|s| s.desk_id = desk.id.clone());
                     }
+                    known = desk.id.clone();
                     publish(&handle);
                 }
             });

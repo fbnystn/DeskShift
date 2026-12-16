@@ -8,6 +8,7 @@ const t = (key, vars = {}) => (strings[key] || key).replace(/\{(\w+)\}/g, (_, k)
 function render(s) {
   $('height').textContent = s.countdown != null ? `${s.height ?? '–'} · ${Math.floor(s.countdown / 60)}:${String(s.countdown % 60).padStart(2, '0')}` : (s.height ?? '–');
   $('offline').hidden = s.ready;
+  $('forget').hidden = !s.paired;
   $('status').textContent = s.status;
   $('controls').disabled = !s.ready;
   // Don't overwrite a height the user is typing.
@@ -80,6 +81,19 @@ async function start() {
   $('move-now').onclick = () => invoke('move_now');
   $('move-later').onclick = () => invoke('postpone');
   $('quit').onclick = () => invoke('quit');
+  // Forgetting needs the button on the desk to undo, so it asks once more.
+  let confirmTimer = null;
+  $('forget').onclick = () => {
+    if (confirmTimer) {
+      clearTimeout(confirmTimer);
+      confirmTimer = null;
+      $('forget').textContent = t('Forget desk');
+      invoke('forget_desk');
+      return;
+    }
+    $('forget').textContent = t('Really forget the desk?');
+    confirmTimer = setTimeout(() => { confirmTimer = null; $('forget').textContent = t('Forget desk'); }, 3000);
+  };
   $('auto').onchange = saveAuto;
   $('sit-minutes').onchange = saveAuto;
   $('stand-minutes').onchange = saveAuto;

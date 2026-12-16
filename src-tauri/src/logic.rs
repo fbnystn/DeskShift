@@ -196,9 +196,23 @@ pub fn raw_from_cm(cm: f64) -> Option<u16> {
     (62.0..=127.0).contains(&cm).then(|| ((cm - 62.0) * 100.0).round() as u16)
 }
 
+/// Whether a desk id reported by the Bluetooth task is new and should be saved. Only a change counts, so a desk
+/// the user just told the app to forget is not saved again by a report that was still on its way.
+pub fn remember_desk(previous: Option<&str>, current: Option<&str>) -> bool {
+    current.is_some() && current != previous
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remember_only_a_changed_desk() {
+        assert!(remember_desk(None, Some("a")));
+        assert!(remember_desk(Some("a"), Some("b")));
+        assert!(!remember_desk(Some("a"), Some("a")), "same desk again, e.g. right after forgetting it");
+        assert!(!remember_desk(Some("a"), None));
+    }
 
     #[test]
     fn typed_heights() {

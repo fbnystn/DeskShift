@@ -78,6 +78,8 @@ pub enum Command {
     Nudge { up: bool, at: Instant },
     Stop,
     Reconnect,
+    /// Drop the remembered desk: disconnect and wait for a desk in pairing mode.
+    Forget,
     Pause,
     Resume,
 }
@@ -100,6 +102,7 @@ pub fn spawn(known: Option<String>) -> Desk {
 enum End {
     Lost,
     Reconnect,
+    Forget,
     Pause,
 }
 
@@ -129,6 +132,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
             set(Status::Paused);
             match commands.recv().await {
                 Some(Command::Resume | Command::Reconnect) => paused = false,
+                Some(Command::Forget) => state.send_modify(|s| s.id = None),
                 Some(_) => continue,
                 None => return,
             }
@@ -148,6 +152,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
         match end {
             End::Pause => paused = true,
             End::Reconnect => {}
+            End::Forget => state.send_modify(|s| s.id = None),
             End::Lost => {
                 if state.borrow().status == Status::Connected {
                     set(Status::Disconnected);
@@ -167,6 +172,7 @@ async fn wait_for_pause(commands: &mut mpsc::UnboundedReceiver<Command>) -> End 
         match commands.recv().await {
             Some(Command::Pause) | None => return End::Pause,
             Some(Command::Reconnect) => return End::Reconnect,
+            Some(Command::Forget) => return End::Forget,
             Some(_) => {}
         }
     }
@@ -195,7 +201,8 @@ async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option
         state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::Searching) != Status::Searching);
         let connected = RetrievePeripheralsOptions { services: Some(vec![CONTROL]), ..Default::default() };
         let connected = adapter.retrieve_peripherals(connected).await.unwrap_or_default();
-        if let Some(p) = connected.into_iter().find(|p| known.is_none() || Some(p.id().to_string()) == known) {
+        // Only the remembered desk: right after "forget", macOS may still hold its link, and taking it would undo the forget.
+        if let Some(p) = connected.into_iter().find(|p| is_our_desk(&p.id().to_string(), &[], known.as_deref())) {
             return Ok(p);
         }
         // A scan left running by a pause would make BlueZ refuse the next one.
@@ -292,6 +299,7 @@ async fn serve(
         match command {
             Command::Pause => return disconnect(&desk, &chars, End::Pause).await,
             Command::Reconnect => return disconnect(&desk, &chars, End::Reconnect).await,
+            Command::Forget => return disconnect(&desk, &chars, End::Forget).await,
             _ => {}
         }
     }
@@ -335,6 +343,7 @@ async fn serve(
                 }
                 Some(Command::Resume) => {}
                 Some(Command::Reconnect) => break End::Reconnect,
+                Some(Command::Forget) => break End::Forget,
                 Some(Command::Pause) | None => break End::Pause,
             },
             _ = tick.tick(), if moving.is_some() => {

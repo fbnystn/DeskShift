@@ -8,7 +8,7 @@ Tray- und Menüleisten-App für macOS, Windows und Linux (KDE), die einen **IKEA
 Lade das Paket für dein System unter [Releases](https://github.com/fbnystn/DeskShift/releases/latest).
 
 - **macOS** (Apple-Chip, macOS 14 oder neuer): `DeskShift-…-macOS.zip` entpacken und `DeskShift.app` in „Programme“ ziehen. Die App ist signiert und von Apple notarisiert.
-- **Windows** (64 Bit): `DeskShift-…-Windows-x64.msi` ausführen. Bis die Signatur eingerichtet ist (siehe [Code signing policy](CODE_SIGNING_POLICY.md)), warnt SmartScreen beim ersten Start: „Weitere Informationen“ → „Trotzdem ausführen“.
+- **Windows** (64 Bit): `DeskShift-…-Windows-x64.msi` ausführen. Der Installer ist nicht signiert, SmartScreen warnt beim ersten Start: „Weitere Informationen“ → „Trotzdem ausführen“.
 - **Linux** (Debian, Ubuntu, Kubuntu): `sudo apt install ./DeskShift-…-Linux-amd64.deb`. Getestete Oberfläche: KDE Plasma.
 
 Mit einem echten Tisch getestet auf macOS und Windows. Linux ist noch nicht mit einem echten Tisch getestet, Rückmeldungen sind willkommen.
@@ -41,9 +41,6 @@ Einen Tag wie `v2.1.0` pushen. Der Workflow `.github/workflows/release.yml` baut
 
 ## Fehlersuche
 App aus einem Terminal starten, um zu sehen, was die Verbindung zum Tisch tut, z. B. unter macOS `/Applications/DeskShift.app/Contents/MacOS/deskshift`. Die Einstellungen liegen in `settings.json` im Konfigurationsordner des Systems (`DeskShift`).
-
-## Code signing policy
-Windows-Installer sind noch nicht signiert, eine kostenlose Signatur über SignPath ist geplant, siehe [Code signing policy](CODE_SIGNING_POLICY.md). Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## Danke
 Das Bluetooth-Protokoll stammt aus [newAM/idasen](https://github.com/newAM/idasen) (MIT).

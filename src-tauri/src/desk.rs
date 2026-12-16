@@ -1,7 +1,7 @@
 //! The Bluetooth connection to the desk. One task owns it and takes commands over a channel;
 //! the latest state is published on a watch channel.
 
-use crate::logic::{parse_sample, target_bytes, Move};
+use crate::logic::{nudge_is_fresh, parse_sample, target_bytes, Move};
 use btleplug::api::{
     Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, RetrievePeripheralsOptions,
     ScanFilter, WriteType,
@@ -72,8 +72,8 @@ pub struct DeskState {
 #[derive(Debug)]
 pub enum Command {
     MoveTo(u16),
-    /// One short move; the desk halts by itself unless the next one follows.
-    Nudge { up: bool },
+    /// One short move; the desk halts by itself unless the next one follows. `at` is when the button sent it.
+    Nudge { up: bool, at: Instant },
     Stop,
     Reconnect,
     Pause,
@@ -81,12 +81,13 @@ pub enum Command {
 }
 
 pub struct Desk {
-    pub commands: mpsc::Sender<Command>,
+    /// Unbounded, so a Stop is never dropped because the queue is full.
+    pub commands: mpsc::UnboundedSender<Command>,
     pub state: watch::Receiver<DeskState>,
 }
 
 pub fn spawn() -> Desk {
-    let (commands, rx) = mpsc::channel(32);
+    let (commands, rx) = mpsc::unbounded_channel();
     let (tx, state) = watch::channel(DeskState { height: None, status: Status::Starting, moving: false });
     tauri::async_runtime::spawn(run(rx, tx));
     Desk { commands, state }
@@ -99,7 +100,7 @@ enum End {
     Pause,
 }
 
-async fn run(mut commands: mpsc::Receiver<Command>, state: watch::Sender<DeskState>) {
+async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sender<DeskState>) {
     let set = |status: Status| state.send_modify(|s| {
         s.status = status;
         if status != Status::Connected {
@@ -107,9 +108,17 @@ async fn run(mut commands: mpsc::Receiver<Command>, state: watch::Sender<DeskSta
             s.moving = false;
         }
     });
-    let adapter = match adapter().await {
-        Ok(a) => a,
-        Err(status) => return set(status),
+    // Bluetooth may not be up yet at login, or a dongle is plugged in later: keep trying.
+    let adapter = loop {
+        match adapter().await {
+            Ok(a) => break a,
+            Err(status) => {
+                set(status);
+                if let Ok(None) = tokio::time::timeout(Duration::from_secs(3), commands.recv()).await {
+                    return;
+                }
+            }
+        }
     };
     let mut paused = false;
     loop {
@@ -128,6 +137,11 @@ async fn run(mut commands: mpsc::Receiver<Command>, state: watch::Sender<DeskSta
             },
             cmd = wait_for_pause(&mut commands) => cmd,
         };
+        // Whatever ended the connection, the old height and "moving" no longer hold.
+        state.send_modify(|s| {
+            s.height = None;
+            s.moving = false;
+        });
         match end {
             End::Pause => paused = true,
             End::Reconnect => {}
@@ -145,7 +159,7 @@ async fn run(mut commands: mpsc::Receiver<Command>, state: watch::Sender<DeskSta
 }
 
 /// Returns on Pause or Reconnect; other commands make no sense without a desk.
-async fn wait_for_pause(commands: &mut mpsc::Receiver<Command>) -> End {
+async fn wait_for_pause(commands: &mut mpsc::UnboundedReceiver<Command>) -> End {
     loop {
         match commands.recv().await {
             Some(Command::Pause) | None => return End::Pause,
@@ -180,6 +194,8 @@ async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>) -> Result<Per
         if let Some(p) = adapter.retrieve_peripherals(known).await.ok().and_then(|v| v.into_iter().next()) {
             return Ok(p);
         }
+        // A scan left running by a pause would make BlueZ refuse the next one.
+        let _ = adapter.stop_scan().await;
         adapter.start_scan(ScanFilter { services: vec![CONTROL] }).await.map_err(status_of)?;
         for _ in 0..20 {
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -207,7 +223,7 @@ struct Moving {
 async fn serve(
     adapter: &Adapter,
     desk: Peripheral,
-    commands: &mut mpsc::Receiver<Command>,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
     state: &watch::Sender<DeskState>,
 ) -> End {
     state.send_modify(|s| s.status = Status::Connecting);
@@ -217,7 +233,8 @@ async fn serve(
         desk.discover_services().await?;
         Ok::<_, btleplug::Error>(())
     };
-    if setup.await.is_err() {
+    // CoreBluetooth waits forever for a desk that another computer holds.
+    if !matches!(tokio::time::timeout(Duration::from_secs(10), setup).await, Ok(Ok(()))) {
         let _ = desk.disconnect().await;
         return End::Lost;
     }
@@ -226,7 +243,10 @@ async fn serve(
         let _ = desk.disconnect().await;
         return End::Lost;
     };
-    let Ok(mut notifications) = desk.notifications().await else { return End::Lost };
+    let Ok(mut notifications) = desk.notifications().await else {
+        let _ = desk.disconnect().await;
+        return End::Lost;
+    };
     if desk.subscribe(position).await.is_err() {
         // Reading needs encryption, so this is where pairing fails.
         state.send_modify(|s| s.status = Status::PairingNeeded);
@@ -259,6 +279,15 @@ async fn serve(
         }
     }
 
+    // Moves asked for while there was no connection are out of date; only a pause or reconnect still counts.
+    while let Ok(command) = commands.try_recv() {
+        match command {
+            Command::Pause => return disconnect(&desk, &chars, End::Pause).await,
+            Command::Reconnect => return disconnect(&desk, &chars, End::Reconnect).await,
+            _ => {}
+        }
+    }
+
     let mut moving: Option<Moving> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     let end = loop {
@@ -281,7 +310,8 @@ async fn serve(
                     write(&desk, &chars, COMMAND, &STOP).await;
                     moving = Some(Moving { target, check: Move::new(target), deadline: Instant::now() + MOVE_LIMIT });
                 }
-                Some(Command::Nudge { up }) => {
+                Some(Command::Nudge { at, .. }) if !nudge_is_fresh(at.elapsed()) => {}
+                Some(Command::Nudge { up, .. }) => {
                     if moving.take().is_some() {
                         stop(&desk, &chars).await;
                     }
@@ -313,7 +343,11 @@ async fn serve(
         let is_moving = moving.is_some();
         state.send_if_modified(|s| std::mem::replace(&mut s.moving, is_moving) != is_moving);
     };
-    stop(&desk, &chars).await;
+    disconnect(&desk, &chars, end).await
+}
+
+async fn disconnect(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, end: End) -> End {
+    stop(desk, chars).await;
     let _ = desk.disconnect().await;
     end
 }

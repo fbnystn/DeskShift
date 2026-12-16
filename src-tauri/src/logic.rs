@@ -167,9 +167,45 @@ pub fn seconds_left(ends: f64, now: f64) -> u32 {
     (ends - now).max(0.0).ceil() as u32
 }
 
+/// Some systems (KDE on Wayland) may report an idle time of 0 forever, which would always look like someone is here.
+/// Idle times are trusted only after one has risen above a few seconds.
+#[derive(Default)]
+pub struct IdleCheck {
+    rose: bool,
+}
+
+impl IdleCheck {
+    pub fn check(&mut self, raw: Option<f64>) -> Option<f64> {
+        self.rose |= raw.is_some_and(|i| i >= 5.0);
+        raw.filter(|_| self.rose)
+    }
+}
+
+/// A nudge that waited in the queue longer than this is from a button that was released long ago.
+pub fn nudge_is_fresh(age: std::time::Duration) -> bool {
+    age < std::time::Duration::from_millis(400)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_untrusted_until_it_rises() {
+        let mut c = IdleCheck::default();
+        assert_eq!(c.check(Some(0.0)), None);
+        assert_eq!(c.check(Some(2.0)), None);
+        assert_eq!(c.check(Some(6.0)), Some(6.0));
+        assert_eq!(c.check(Some(0.0)), Some(0.0), "trusted from then on");
+        assert_eq!(c.check(None), None);
+    }
+
+    #[test]
+    fn stale_nudges_are_dropped() {
+        use std::time::Duration;
+        assert!(nudge_is_fresh(Duration::from_millis(100)));
+        assert!(!nudge_is_fresh(Duration::from_millis(500)));
+    }
 
     #[test]
     fn seconds_left_rounds_up() {

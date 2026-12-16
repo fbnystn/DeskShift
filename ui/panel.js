@@ -51,6 +51,7 @@ function holdButton(button, up) {
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(ev, end);
   window.addEventListener('blur', end);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) end(); });
   // Keyboard and screen reader activation cannot hold, so it moves 1 cm.
   button.addEventListener('click', (e) => { if (e.detail === 0) invoke('move_by', { delta: up ? 100 : -100 }); });
 }

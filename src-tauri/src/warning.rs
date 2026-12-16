@@ -16,6 +16,8 @@ mod window {
     struct Payload<'a> {
         text: &'a str,
         can_postpone: bool,
+        /// Only set when the warning appears, so screen readers announce it once and not every second.
+        announce: Option<&'a str>,
     }
 
     const LABEL: &str = "warning";
@@ -67,7 +69,7 @@ mod window {
     }
 
     pub fn show(app: &AppHandle, text: &str, can_postpone: bool) {
-        update(app, text, can_postpone);
+        let _ = app.emit_to(LABEL, "warning", Payload { text, can_postpone, announce: Some(text) });
         let Some(window) = app.get_webview_window(LABEL) else { return };
         if let Ok(Some(monitor)) = window.primary_monitor() {
             let area = monitor.work_area();
@@ -90,7 +92,7 @@ mod window {
     }
 
     pub fn update(app: &AppHandle, text: &str, can_postpone: bool) {
-        let _ = app.emit_to(LABEL, "warning", Payload { text, can_postpone });
+        let _ = app.emit_to(LABEL, "warning", Payload { text, can_postpone, announce: None });
     }
 
     pub fn hide(app: &AppHandle) {
@@ -148,6 +150,7 @@ mod notification {
     use crate::{controller, AppState};
     use futures::StreamExt;
     use std::collections::HashMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
     use tauri::{AppHandle, Manager};
     use zbus::Variant;
@@ -157,6 +160,14 @@ mod notification {
 
     /// The shown notification's id and when its text last changed.
     static SHOWN: Mutex<Option<(u32, f64)>> = Mutex::new(None);
+    /// Counts hides, so a Notify reply that arrives after a hide closes its notification instead of keeping it.
+    static HIDES: AtomicU64 = AtomicU64::new(0);
+
+    /// One connection for everything: the desktop sends button clicks only to the connection that showed the notification.
+    async fn bus() -> Option<&'static zbus::Connection> {
+        static BUS: tokio::sync::OnceCell<zbus::Connection> = tokio::sync::OnceCell::const_new();
+        BUS.get_or_try_init(zbus::Connection::session).await.ok()
+    }
 
     pub fn create(app: &AppHandle) -> tauri::Result<()> {
         let app = app.clone();
@@ -181,19 +192,23 @@ mod notification {
     }
 
     pub fn hide(_app: &AppHandle) {
+        HIDES.fetch_add(1, Ordering::SeqCst);
         let Some((id, _)) = SHOWN.lock().unwrap().take() else { return };
-        tauri::async_runtime::spawn(async move {
-            if let Ok(bus) = zbus::Connection::session().await {
-                let _ = bus.call_method(Some(SERVICE), PATH, Some(SERVICE), "CloseNotification", &(id,)).await;
-            }
-        });
+        tauri::async_runtime::spawn(close(id));
+    }
+
+    async fn close(id: u32) {
+        if let Some(bus) = bus().await {
+            let _ = bus.call_method(Some(SERVICE), PATH, Some(SERVICE), "CloseNotification", &(id,)).await;
+        }
     }
 
     fn send(text: &str, can_postpone: bool) {
         let replaces = SHOWN.lock().unwrap().map_or(0, |(id, _)| id);
         let text = text.to_string();
+        let hides = HIDES.load(Ordering::SeqCst);
         tauri::async_runtime::spawn(async move {
-            let Ok(bus) = zbus::Connection::session().await else { return };
+            let Some(bus) = bus().await else { return };
             let mut actions = vec!["move-now", crate::i18n::t("Move now")];
             if can_postpone {
                 actions.extend(["move-later", crate::i18n::t("Move later")]);
@@ -209,20 +224,23 @@ mod notification {
                     &("DeskShift", replaces, "", "DeskShift", text.as_str(), actions, hints, 0i32),
                 )
                 .await;
-            if let Some(id) = reply.ok().and_then(|r| r.body().deserialize::<u32>().ok()) {
+            let Some(id) = reply.ok().and_then(|r| r.body().deserialize::<u32>().ok()) else { return };
+            if HIDES.load(Ordering::SeqCst) == hides {
                 *SHOWN.lock().unwrap() = Some((id, controller::now()));
+            } else {
+                close(id).await;
             }
         });
     }
 
     async fn listen(app: AppHandle) -> zbus::Result<()> {
-        let bus = zbus::Connection::session().await?;
+        let bus = bus().await.ok_or(zbus::Error::Unsupported)?;
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface(SERVICE)
             .member("ActionInvoked")
             .build()?;
-        let mut signals = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
+        let mut signals = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
         while let Some(Ok(message)) = signals.next().await {
             let Ok((id, action)) = message.body().deserialize::<(u32, String)>() else { continue };
             if SHOWN.lock().unwrap().map(|(shown, _)| shown) != Some(id) {

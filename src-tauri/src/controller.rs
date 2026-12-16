@@ -9,9 +9,10 @@ use tauri::{AppHandle, Manager};
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(1));
+        let mut idle_check = logic::IdleCheck::default();
         loop {
             tick.tick().await;
-            let idle = idle::idle_seconds().await;
+            let idle = idle_check.check(idle::idle_seconds().await);
             step(&app, now(), idle);
         }
     });

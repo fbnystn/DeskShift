@@ -21,7 +21,7 @@ use tauri_plugin_positioner::{Position, WindowExt};
 use tokio::sync::{mpsc, watch};
 
 pub struct AppState {
-    commands: mpsc::Sender<Command>,
+    commands: mpsc::UnboundedSender<Command>,
     desk: watch::Receiver<DeskState>,
     settings: Mutex<settings::Settings>,
     settings_path: PathBuf,
@@ -53,7 +53,7 @@ struct UiState {
 
 impl AppState {
     pub fn send(&self, command: Command) {
-        let _ = self.commands.try_send(command);
+        let _ = self.commands.send(command);
     }
 
     fn height(&self) -> Option<u16> {
@@ -118,9 +118,12 @@ fn move_to_preset(which: String, state: State<AppState>) {
     }
 }
 
+/// Only from the focused panel: a hidden panel whose page missed the button release must not keep the desk moving.
 #[tauri::command]
-fn nudge(up: bool, state: State<AppState>) {
-    state.send(Command::Nudge { up });
+fn nudge(up: bool, window: tauri::WebviewWindow, state: State<AppState>) {
+    if window.is_focused().unwrap_or(false) {
+        state.send(Command::Nudge { up, at: std::time::Instant::now() });
+    }
 }
 
 #[tauri::command]

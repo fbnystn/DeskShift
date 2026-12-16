@@ -219,9 +219,9 @@ mod notification {
         let bus = zbus::Connection::session().await?;
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
-            .interface(SERVICE)?
-            .member("ActionInvoked")?
-            .build();
+            .interface(SERVICE)
+            .member("ActionInvoked")
+            .build()?;
         let mut signals = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
         while let Some(Ok(message)) = signals.next().await {
             let Ok((id, action)) = message.body().deserialize::<(u32, String)>() else { continue };

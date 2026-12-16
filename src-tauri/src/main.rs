@@ -100,6 +100,12 @@ pub fn publish(app: &AppHandle) {
     let _ = app.emit("state", ui);
 }
 
+/// The panel's content height changes with the connection and the settings shown.
+#[tauri::command]
+fn fit_panel(height: f64, window: tauri::WebviewWindow) {
+    let _ = window.set_size(tauri::LogicalSize::new(260.0, height.clamp(120.0, 900.0)));
+}
+
 #[tauri::command]
 fn get_state(state: State<AppState>) -> UiState {
     state.ui()
@@ -199,7 +205,7 @@ fn main() {
     let builder = builder.plugin(tauri_nspanel::init());
     builder
         .invoke_handler(tauri::generate_handler![
-            get_state, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_auto, move_now, postpone, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_auto, move_now, postpone, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus, and a held button must not keep the desk moving.
@@ -260,6 +266,8 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 publish(&handle);
                 while changes.changed().await.is_ok() {
+                    // For troubleshooting: visible when started from a terminal.
+                    eprintln!("DeskShift: {:?}", *changes.borrow());
                     publish(&handle);
                 }
             });

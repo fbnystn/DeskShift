@@ -186,9 +186,21 @@ pub fn nudge_is_fresh(age: std::time::Duration) -> bool {
     age < std::time::Duration::from_millis(400)
 }
 
+/// The desk reports its position only when it changes, so a while without a report means it stands still.
+pub fn current_speed(last_speed: i16, since_report: std::time::Duration) -> i16 {
+    if since_report < std::time::Duration::from_millis(300) { last_speed } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silence_means_standing_still() {
+        use std::time::Duration;
+        assert_eq!(current_speed(300, Duration::from_millis(100)), 300);
+        assert_eq!(current_speed(300, Duration::from_millis(400)), 0);
+    }
 
     #[test]
     fn idle_untrusted_until_it_rises() {

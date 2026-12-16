@@ -1,7 +1,7 @@
 //! The Bluetooth connection to the desk. One task owns it and takes commands over a channel;
 //! the latest state is published on a watch channel.
 
-use crate::logic::{nudge_is_fresh, parse_sample, target_bytes, Move};
+use crate::logic::{current_speed, nudge_is_fresh, parse_sample, target_bytes, Move};
 use btleplug::api::{
     Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, RetrievePeripheralsOptions,
     ScanFilter, WriteType,
@@ -260,10 +260,11 @@ async fn serve(
         wake.extend(0x01..=0x11);
         write(&desk, &chars, DPG, &wake).await;
     }
-    let mut speed = 0i16;
-    let sample = |data: &[u8], speed: &mut i16| {
+    // Speed of the last position report and when it came.
+    let mut speed = (0i16, Instant::now());
+    let sample = |data: &[u8], speed: &mut (i16, Instant)| {
         if let Some((height, v)) = parse_sample(data) {
-            *speed = v;
+            *speed = (v, Instant::now());
             state.send_modify(|s| {
                 s.height = Some(height);
                 s.status = Status::Connected;
@@ -328,15 +329,15 @@ async fn serve(
             _ = tick.tick(), if moving.is_some() => {
                 let height = state.borrow().height;
                 let m = moving.as_mut().unwrap();
+                let speed = current_speed(speed.0, speed.1.elapsed());
                 let done = Instant::now() > m.deadline || height.map_or(true, |h| m.check.is_finished(h, speed));
                 if done {
                     moving = None;
                     stop(&desk, &chars).await;
                 } else {
+                    // No reads here: on macOS btleplug hands a pending read the next notification and the other way
+                    // round, which mixes up the order of heights; the desk reports every change anyway.
                     write(&desk, &chars, REFERENCE, &target_bytes(m.target as i32)).await;
-                    if let Ok(data) = desk.read(position).await {
-                        sample(&data, &mut speed);
-                    }
                 }
             },
         }

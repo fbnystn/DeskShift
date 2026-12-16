@@ -48,7 +48,9 @@ mod window {
                 .hides_on_deactivate(false)
                 .no_activate(true)
                 .has_shadow(true)
-                .build()?;
+                .build()?
+                // The panel builder creates the window visible and centered.
+                .hide();
             hide_title_bar(app);
         }
         #[cfg(target_os = "windows")]

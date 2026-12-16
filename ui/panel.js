@@ -24,6 +24,7 @@ function render(s) {
   $('missing').hidden = !!(s.sitting && s.standing);
   $('notice').hidden = !s.notice;
   $('notice').textContent = s.notice ?? '';
+  invoke('fit_panel', { height: document.querySelector('main').offsetHeight });
 }
 
 function saveAuto() {

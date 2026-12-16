@@ -150,7 +150,7 @@ mod notification {
     use std::collections::HashMap;
     use std::sync::Mutex;
     use tauri::{AppHandle, Manager};
-    use zbus::zvariant::Value;
+    use zbus::Variant;
 
     const SERVICE: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
@@ -199,7 +199,7 @@ mod notification {
                 actions.extend(["move-later", crate::i18n::t("Move later")]);
             }
             // Critical urgency also shows during "Do not disturb".
-            let hints = HashMap::from([("urgency", Value::U8(2))]);
+            let hints = HashMap::from([("urgency", Variant::U8(2))]);
             let reply = bus
                 .call_method(
                     Some(SERVICE),

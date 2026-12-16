@@ -1,7 +1,9 @@
 // Hides the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod i18n;
 mod logic;
+mod settings;
 
 use tauri::tray::TrayIconBuilder;
 

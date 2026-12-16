@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>DeskShift</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <p id="height" class="height" aria-live="polite">–</p>
+    <section id="warning" class="warning" hidden>
+      <p id="warning-text"></p>
+      <div class="row">
+        <button id="move-now" data-t="Move now"></button>
+        <button id="move-later" data-t="Move later"></button>
+        <span id="no-later" class="hint" data-t="Can’t postpone again" hidden></span>
+      </div>
+    </section>
+    <div id="offline" hidden>
+      <p id="status" class="hint"></p>
+      <button id="reconnect" data-t="Reconnect"></button>
+    </div>
+    <fieldset id="controls">
+      <div class="preset">
+        <button id="go-sit" class="go" data-t="Sit"></button>
+        <label class="cm"><input type="number" id="sit-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
+        <button id="save-sit" class="icon" aria-label="">⤓</button>
+      </div>
+      <div class="preset">
+        <button id="go-stand" class="go" data-t="Stand"></button>
+        <label class="cm"><input type="number" id="stand-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
+        <button id="save-stand" class="icon" aria-label="">⤓</button>
+      </div>
+      <div class="row">
+        <button id="up" class="hold"><span aria-hidden="true">▲</span> <span data-t="Up"></span></button>
+        <button id="down" class="hold"><span aria-hidden="true">▼</span> <span data-t="Down"></span></button>
+      </div>
+      <button id="stop" class="stop"><span aria-hidden="true">■</span> <span data-t="Stop"></span></button>
+    </fieldset>
+    <hr>
+    <label class="switch"><input type="checkbox" id="auto"> <span data-t="Automatic switching"></span></label>
+    <div id="auto-settings">
+      <label class="minutes"><span id="sit-label"></span><input type="number" id="sit-minutes" min="5" max="180" step="5"></label>
+      <label class="minutes"><span id="stand-label"></span><input type="number" id="stand-minutes" min="5" max="120" step="5"></label>
+      <p id="missing" class="hint" data-t="Save a sitting and a standing height first" hidden></p>
+      <p id="notice" class="hint" hidden></p>
+    </div>
+    <hr>
+    <div class="row">
+      <button id="forget" class="plain" data-t="Forget desk" hidden></button>
+      <button id="quit" class="plain" data-t="Quit"></button>
+    </div>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

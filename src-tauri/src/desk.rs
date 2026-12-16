@@ -1,0 +1,439 @@
+//! The Bluetooth connection to the desk. One task owns it and takes commands over a channel;
+//! the latest state is published on a watch channel.
+
+use crate::logic::{current_speed, nudge_is_fresh, parse_sample, target_bytes, Move};
+use btleplug::api::{
+    Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, RetrievePeripheralsOptions,
+    ScanFilter, WriteType,
+};
+use btleplug::platform::{Adapter, Manager, Peripheral};
+use futures::StreamExt;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, watch};
+use uuid::Uuid;
+
+const fn linak(id: u16) -> Uuid {
+    Uuid::from_u128(0x99fa0000_338a_1024_8a49_009c0215f78a | ((id as u128) << 96))
+}
+const CONTROL: Uuid = linak(0x0001);
+const COMMAND: Uuid = linak(0x0002);
+const DPG: Uuid = linak(0x0011);
+const POSITION: Uuid = linak(0x0021);
+const REFERENCE: Uuid = linak(0x0031);
+
+const UP: [u8; 2] = [0x47, 0x00];
+const DOWN: [u8; 2] = [0x46, 0x00];
+const STOP: [u8; 2] = [0xFF, 0x00];
+const WAKE: [u8; 2] = [0xFE, 0x00];
+const REFERENCE_STOP: [u8; 2] = [0x01, 0x80];
+/// Full travel takes about 20 s.
+const MOVE_LIMIT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Starting,
+    Searching,
+    Connecting,
+    Connected,
+    Paused,
+    BluetoothOff,
+    Unauthorized,
+    Unavailable,
+    PairingNeeded,
+    Disconnected,
+}
+
+impl Status {
+    /// English text, also the key for `i18n::t`.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Status::Starting => "Starting Bluetooth …",
+            Status::Searching => "Looking for desk …",
+            Status::Connecting => "Connecting to desk …",
+            Status::Connected => "Connected",
+            Status::Paused => "Paused while you are away",
+            Status::BluetoothOff => "Bluetooth is turned off",
+            Status::Unauthorized => "Allow Bluetooth in System Settings under Privacy & Security",
+            Status::Unavailable => "Bluetooth is not available",
+            Status::PairingNeeded => "Hold the Bluetooth button on the desk, then reconnect",
+            Status::Disconnected => "Disconnected",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeskState {
+    /// The id of the desk this computer connected to, remembered so it is found again without pairing mode.
+    pub id: Option<String>,
+    pub height: Option<u16>,
+    pub status: Status,
+    pub moving: bool,
+}
+
+#[derive(Debug)]
+pub enum Command {
+    MoveTo(u16),
+    /// One short move; the desk halts by itself unless the next one follows. `at` is when the button sent it.
+    Nudge { up: bool, at: Instant },
+    Stop,
+    Reconnect,
+    /// Drop the remembered desk: disconnect and wait for a desk in pairing mode.
+    Forget,
+    Pause,
+    Resume,
+}
+
+pub struct Desk {
+    /// Unbounded, so a Stop is never dropped because the queue is full.
+    pub commands: mpsc::UnboundedSender<Command>,
+    pub state: watch::Receiver<DeskState>,
+}
+
+// shortcut: only the remembered desk is used from then on; to switch desks, remove "desk_id" from the settings file.
+pub fn spawn(known: Option<String>) -> Desk {
+    let (commands, rx) = mpsc::unbounded_channel();
+    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false });
+    tauri::async_runtime::spawn(run(rx, tx));
+    Desk { commands, state }
+}
+
+/// Why a connection ended.
+enum End {
+    Lost,
+    Reconnect,
+    Forget,
+    Pause,
+}
+
+async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sender<DeskState>) {
+    let set = |status: Status| state.send_modify(|s| {
+        s.status = status;
+        if status != Status::Connected {
+            s.height = None;
+            s.moving = false;
+        }
+    });
+    // Bluetooth may not be up yet at login, or a dongle is plugged in later: keep trying.
+    let adapter = loop {
+        match adapter().await {
+            Ok(a) => break a,
+            Err(status) => {
+                set(status);
+                if let Ok(None) = tokio::time::timeout(Duration::from_secs(3), commands.recv()).await {
+                    return;
+                }
+            }
+        }
+    };
+    let mut paused = false;
+    loop {
+        if paused {
+            set(Status::Paused);
+            match commands.recv().await {
+                Some(Command::Resume | Command::Reconnect) => paused = false,
+                Some(Command::Forget) => state.send_modify(|s| s.id = None),
+                Some(_) => continue,
+                None => return,
+            }
+        }
+        let end = tokio::select! {
+            found = find(&adapter, &state, state.borrow().id.clone()) => match found {
+                Ok(p) => serve(&adapter, p, &mut commands, &state).await,
+                Err(status) => { set(status); End::Lost }
+            },
+            cmd = wait_for_pause(&mut commands) => cmd,
+        };
+        // Whatever ended the connection, the old height and "moving" no longer hold.
+        state.send_modify(|s| {
+            s.height = None;
+            s.moving = false;
+        });
+        match end {
+            End::Pause => paused = true,
+            End::Reconnect => {}
+            End::Forget => state.send_modify(|s| s.id = None),
+            End::Lost => {
+                if state.borrow().status == Status::Connected {
+                    set(Status::Disconnected);
+                }
+                // Wait before searching again, but stay responsive to a pause.
+                if let Ok(End::Pause) = tokio::time::timeout(Duration::from_secs(2), wait_for_pause(&mut commands)).await {
+                    paused = true;
+                }
+            }
+        }
+    }
+}
+
+/// Returns on Pause or Reconnect; other commands make no sense without a desk.
+async fn wait_for_pause(commands: &mut mpsc::UnboundedReceiver<Command>) -> End {
+    loop {
+        match commands.recv().await {
+            Some(Command::Pause) | None => return End::Pause,
+            Some(Command::Reconnect) => return End::Reconnect,
+            Some(Command::Forget) => return End::Forget,
+            Some(_) => {}
+        }
+    }
+}
+
+async fn adapter() -> Result<Adapter, Status> {
+    let manager = Manager::new().await.map_err(status_of)?;
+    manager.adapters().await.map_err(status_of)?.into_iter().next().ok_or(Status::Unavailable)
+}
+
+fn status_of(e: btleplug::Error) -> Status {
+    match e {
+        btleplug::Error::PermissionDenied => Status::Unauthorized,
+        _ => Status::Unavailable,
+    }
+}
+
+/// Finds the desk: one this computer is already connected to, else the first that advertises the Linak service.
+async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option<String>) -> Result<Peripheral, Status> {
+    loop {
+        if adapter.adapter_state().await.map_err(status_of)? == CentralState::PoweredOff {
+            state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::BluetoothOff) != Status::BluetoothOff);
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            continue;
+        }
+        state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::Searching) != Status::Searching);
+        let connected = RetrievePeripheralsOptions { services: Some(vec![CONTROL]), ..Default::default() };
+        let connected = adapter.retrieve_peripherals(connected).await.unwrap_or_default();
+        // Only the remembered desk: right after "forget", macOS may still hold its link, and taking it would undo the forget.
+        if let Some(p) = connected.into_iter().find(|p| is_our_desk(&p.id().to_string(), &[], known.as_deref())) {
+            return Ok(p);
+        }
+        // A scan left running by a pause would make BlueZ refuse the next one.
+        let _ = adapter.stop_scan().await;
+        // A paired desk leaves the service out of its advertisement, so scan for everything once it is known.
+        let filter = if known.is_some() { ScanFilter::default() } else { ScanFilter { services: vec![CONTROL] } };
+        adapter.start_scan(filter).await.map_err(status_of)?;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            // BlueZ merges scan filters of all programs, so check the service ourselves.
+            for p in adapter.peripherals().await.map_err(status_of)? {
+                if let Ok(Some(props)) = p.properties().await {
+                    if is_our_desk(&p.id().to_string(), &props.services, known.as_deref()) {
+                        let _ = adapter.stop_scan().await;
+                        return Ok(p);
+                    }
+                }
+            }
+        }
+        let _ = adapter.stop_scan().await;
+    }
+}
+
+/// A move to a target height that is in progress.
+struct Moving {
+    target: u16,
+    check: Move,
+    deadline: Instant,
+}
+
+async fn serve(
+    adapter: &Adapter,
+    desk: Peripheral,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    state: &watch::Sender<DeskState>,
+) -> End {
+    state.send_modify(|s| s.status = Status::Connecting);
+    let Ok(mut events) = adapter.events().await else { return End::Lost };
+    let setup = async {
+        desk.connect().await?;
+        desk.discover_services().await?;
+        Ok::<_, btleplug::Error>(())
+    };
+    // CoreBluetooth waits forever for a desk that another computer holds.
+    if !matches!(tokio::time::timeout(Duration::from_secs(10), setup).await, Ok(Ok(()))) {
+        let _ = desk.disconnect().await;
+        return End::Lost;
+    }
+    state.send_modify(|s| s.id = Some(desk.id().to_string()));
+    let chars: HashMap<Uuid, Characteristic> = desk.characteristics().into_iter().map(|c| (c.uuid, c)).collect();
+    let (Some(position), true, true) = (chars.get(&POSITION), chars.contains_key(&COMMAND), chars.contains_key(&REFERENCE)) else {
+        let _ = desk.disconnect().await;
+        return End::Lost;
+    };
+    let Ok(mut notifications) = desk.notifications().await else {
+        let _ = desk.disconnect().await;
+        return End::Lost;
+    };
+    if desk.subscribe(position).await.is_err() {
+        // Reading needs encryption, so this is where pairing fails.
+        state.send_modify(|s| s.status = Status::PairingNeeded);
+        let _ = desk.disconnect().await;
+        return wait_for_pause(commands).await;
+    }
+    if chars.contains_key(&DPG) {
+        // Newer Linak controllers ignore commands without this.
+        write(&desk, &chars, DPG, &[0x7F, 0x86, 0x00]).await;
+        let mut wake = vec![0x7F, 0x86, 0x80];
+        wake.extend(0x01..=0x11);
+        write(&desk, &chars, DPG, &wake).await;
+    }
+    // Speed of the last position report and when it came.
+    let mut speed = (0i16, Instant::now());
+    let sample = |data: &[u8], speed: &mut (i16, Instant)| {
+        if let Some((height, v)) = parse_sample(data) {
+            *speed = (v, Instant::now());
+            state.send_modify(|s| {
+                s.height = Some(height);
+                s.status = Status::Connected;
+            });
+        }
+    };
+    match desk.read(position).await {
+        Ok(data) => sample(&data, &mut speed),
+        Err(_) => {
+            state.send_modify(|s| s.status = Status::PairingNeeded);
+            let _ = desk.disconnect().await;
+            return wait_for_pause(commands).await;
+        }
+    }
+
+    // Moves asked for while there was no connection are out of date; only a pause or reconnect still counts.
+    while let Ok(command) = commands.try_recv() {
+        match command {
+            Command::Pause => return disconnect(&desk, &chars, End::Pause).await,
+            Command::Reconnect => return disconnect(&desk, &chars, End::Reconnect).await,
+            Command::Forget => return disconnect(&desk, &chars, End::Forget).await,
+            _ => {}
+        }
+    }
+
+    let mut moving: Option<Moving> = None;
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    // The tick only runs during a move; without this it would fire every missed tick at once when the next move
+    // starts, and a burst of "no report yet" ends the move as stuck right away.
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let end = loop {
+        tokio::select! {
+            n = notifications.next() => match n {
+                Some(n) if n.uuid == POSITION => sample(&n.value, &mut speed),
+                Some(_) => {}
+                None => break End::Lost,
+            },
+            e = events.next() => match e {
+                Some(CentralEvent::DeviceDisconnected(id)) if id == desk.id() => break End::Lost,
+                Some(CentralEvent::StateUpdate(CentralState::PoweredOff)) | None => break End::Lost,
+                Some(_) => {}
+            },
+            cmd = commands.recv() => match cmd {
+                Some(Command::MoveTo(target)) => {
+                    stop(&desk, &chars).await;
+                    write(&desk, &chars, COMMAND, &WAKE).await;
+                    // The desk only accepts a target height after a stop.
+                    write(&desk, &chars, COMMAND, &STOP).await;
+                    moving = Some(Moving { target, check: Move::new(target), deadline: Instant::now() + MOVE_LIMIT });
+                    tick.reset();
+                }
+                Some(Command::Nudge { at, .. }) if !nudge_is_fresh(at.elapsed()) => {}
+                Some(Command::Nudge { up, .. }) => {
+                    if moving.take().is_some() {
+                        stop(&desk, &chars).await;
+                    }
+                    write(&desk, &chars, COMMAND, if up { &UP } else { &DOWN }).await;
+                }
+                Some(Command::Stop) => {
+                    moving = None;
+                    stop(&desk, &chars).await;
+                }
+                Some(Command::Resume) => {}
+                Some(Command::Reconnect) => break End::Reconnect,
+                Some(Command::Forget) => break End::Forget,
+                Some(Command::Pause) | None => break End::Pause,
+            },
+            _ = tick.tick(), if moving.is_some() => {
+                let height = state.borrow().height;
+                let m = moving.as_mut().unwrap();
+                let speed = current_speed(speed.0, speed.1.elapsed());
+                let done = Instant::now() > m.deadline || height.map_or(true, |h| m.check.is_finished(h, speed));
+                if done {
+                    moving = None;
+                    stop(&desk, &chars).await;
+                } else {
+                    // No reads here: on macOS btleplug hands a pending read the next notification and the other way
+                    // round, which mixes up the order of heights; the desk reports every change anyway.
+                    write(&desk, &chars, REFERENCE, &target_bytes(m.target as i32)).await;
+                }
+            },
+        }
+        let is_moving = moving.is_some();
+        state.send_if_modified(|s| std::mem::replace(&mut s.moving, is_moving) != is_moving);
+    };
+    disconnect(&desk, &chars, end).await
+}
+
+async fn disconnect(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, end: End) -> End {
+    stop(desk, chars).await;
+    let _ = desk.disconnect().await;
+    end
+}
+
+async fn stop(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>) {
+    write(desk, chars, COMMAND, &STOP).await;
+    write(desk, chars, REFERENCE, &REFERENCE_STOP).await;
+}
+
+async fn write(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, uuid: Uuid, data: &[u8]) {
+    let Some(c) = chars.get(&uuid) else { return };
+    // Waiting for each write's response holds back the desk's position reports on macOS,
+    // so the shown height lagged behind; write without response wherever the desk allows it.
+    let kind = if c.properties.contains(btleplug::api::CharPropFlags::WRITE_WITHOUT_RESPONSE) {
+        WriteType::WithoutResponse
+    } else {
+        WriteType::WithResponse
+    };
+    if let Err(e) = desk.write(c, data, kind).await {
+        eprintln!("DeskShift: write {uuid} failed: {e}");
+    }
+}
+
+/// A paired desk advertises without the Linak service, so once known it is recognised by its id;
+/// an unknown desk only shows the service while in pairing mode.
+fn is_our_desk(id: &str, services: &[Uuid], known: Option<&str>) -> bool {
+    match known {
+        Some(known) => id == known,
+        None => services.contains(&CONTROL),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_desk_without_service() {
+        assert!(is_our_desk("desk-a", &[], Some("desk-a")));
+    }
+
+    #[test]
+    fn new_desk_needs_pairing_mode() {
+        assert!(is_our_desk("desk-a", &[CONTROL], None));
+        assert!(!is_our_desk("desk-a", &[], None));
+    }
+
+    #[test]
+    fn other_desk_ignored_once_ours_is_known() {
+        assert!(!is_our_desk("desk-b", &[CONTROL], Some("desk-a")));
+        assert!(!is_our_desk("desk-b", &[], Some("desk-a")));
+    }
+
+    #[test]
+    fn linak_uuids() {
+        assert_eq!(CONTROL.to_string(), "99fa0001-338a-1024-8a49-009c0215f78a");
+        assert_eq!(REFERENCE.to_string(), "99fa0031-338a-1024-8a49-009c0215f78a");
+    }
+
+    #[test]
+    fn every_status_is_translated() {
+        use Status::*;
+        for s in [Starting, Searching, Connecting, Connected, Paused, BluetoothOff, Unauthorized, Unavailable, PairingNeeded, Disconnected] {
+            assert_ne!(crate::i18n::all().get(s.label()), None, "{:?}", s);
+        }
+    }
+}
+

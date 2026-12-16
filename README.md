@@ -2,31 +2,45 @@
 
 **English** · [Deutsch](README.de.md)
 
-A macOS menu bar app that controls an **IKEA IDÅSEN** desk (and probably other Linak Bluetooth desks) and makes you switch between sitting and standing regularly. Written in Swift, no third-party libraries. The app speaks English and German.
-
-## Requirements
-A Mac with Apple silicon, macOS 14 or later. To build it yourself you also need the developer tools: `xcode-select --install`.
+A tray and menu bar app for macOS, Windows and Linux (KDE) that controls an **IKEA IDÅSEN** desk (and probably other Linak Bluetooth desks) and makes you switch between sitting and standing regularly. Written in Rust with Tauri. The app speaks English and German.
 
 ## Install
-1. Download the latest `DeskShift-….zip` from [Releases](https://github.com/fbnystn/DeskShift/releases/latest), unzip it and move `DeskShift.app` to Applications. The app is signed and notarized by Apple.
-2. Open it, allow Bluetooth, hold the Bluetooth button on the desk's control panel and confirm the pairing.
+Download the package for your system from [Releases](https://github.com/fbnystn/DeskShift/releases/latest).
 
-## Build it yourself
-`sh build.sh` tests the logic and builds `build/DeskShift.app`, signed ad hoc for your own Mac.
+- **macOS** (Apple silicon, macOS 14 or later): unzip `DeskShift-…-macOS.zip` and move `DeskShift.app` to Applications. The app is signed and notarized by Apple.
+- **Windows** (64-bit): run `DeskShift-…-Windows-x64.msi`. The installer is not signed, so SmartScreen warns on the first start: choose “More info” → “Run anyway”.
+- **Linux** (Debian, Ubuntu, Kubuntu): `sudo apt install ./DeskShift-…-Linux-amd64.deb`. Tested desktop: KDE Plasma.
 
-## Publish a new version
-Push a tag such as `v1.1`. The workflow `.github/workflows/release.yml` builds, signs with the Developer ID, notarizes and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+Windows and Linux have not been tested with a real desk yet. Feedback is welcome.
+
+## Connect the desk
+The first time, hold the Bluetooth button on the desk's control panel until it blinks. On Windows and Linux, pair the desk once in the system's Bluetooth settings first. DeskShift remembers the desk and finds it again by itself from then on. “Forget desk” in the panel makes it look for a desk in pairing mode again.
+
+The desk accepts only one Bluetooth connection at a time. DeskShift lets go of it after 5 minutes without keyboard or mouse input, so another computer can connect, and reconnects when you are back.
 
 ## Usage
-- **Positions:** Click “Sit” or “Stand” to move there. The icon next to it saves the current height. Press and hold “Up” and “Down”.
-- **Automatic switching:** If the height changes by less than 20 cm for 45 min (sitting) or 20 min (standing), the desk moves to the other position. A silent warning appears at the top right 60 s before; you can choose “Move later” (10 min) once. The desk only moves if the mouse or keyboard was used in the last 3 min. Times and the on/off switch are in the menu.
-- **One connection only:** The desk accepts only one Bluetooth connection at a time.
+Click the tray or menu bar icon to open the panel.
+
+- **Positions:** Click “Sit” or “Stand” to move there. Type a height in cm next to it, or use the icon to save the current height. Press and hold “Up” and “Down”.
+- **Automatic switching:** If the height changes by less than 20 cm for 45 min (sitting) or 20 min (standing), the desk moves to the other position. A notification appears 60 s before; click it to open the panel with “Move now” and “Move later” (10 min, once). The desk only moves if the keyboard or mouse was used in the last 3 min. On KDE the notification has both buttons itself.
+- **Note for presentations:** macOS hides notifications while the screen is shared or mirrored. To see the warning anyway, turn on “Allow notifications when mirroring or sharing the display” in System Settings → Notifications.
 
 ## Safety
 Targets are limited to 62–127 cm. If the desk backs off from an obstacle, the move is aborted. Without ongoing commands it stops by itself. Still: keep the path clear, use at your own risk.
 
+## Build it yourself
+Needs [Rust](https://rustup.rs) and the Tauri CLI (`cargo install tauri-cli --version "^2" --locked`), on Linux also `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev`.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml
+cd src-tauri && cargo tauri build
+```
+
+## Publish a new version
+Push a tag such as `v2.1.0`. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+
 ## Troubleshooting
-`/usr/bin/log show --last 10m --predicate 'subsystem == "io.github.fbnystn.deskshift"'`
+Start the app from a terminal to see what the desk connection does, e.g. `/Applications/DeskShift.app/Contents/MacOS/deskshift` on macOS. Settings are in `settings.json` in the system's config folder (`DeskShift`).
 
 ## Thanks
 The Bluetooth protocol comes from [newAM/idasen](https://github.com/newAM/idasen) (MIT).

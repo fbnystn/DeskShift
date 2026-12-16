@@ -1,0 +1,442 @@
+//! Pure desk logic: protocol values, when a move is over, and the automatic switch.
+//! Heights are raw desk values: 0.1 mm above the lowest position (62 cm).
+
+pub const HEIGHT_MAX: u16 = 6500;
+/// 20 cm; anything less is a correction and does not restart the timer.
+const BIG_CHANGE: u16 = 2000;
+const WARNING: f64 = 60.0;
+const POSTPONEMENT: f64 = 600.0;
+const AWAY: f64 = 180.0;
+/// Idle time after which this computer lets go of the desk so another one can connect.
+const RELEASE_AFTER: f64 = 300.0;
+
+pub fn centimeters(raw: u16) -> String {
+    format!("{} cm", (62.0 + raw as f64 / 100.0).round() as i32)
+}
+
+/// Height and speed from the desk's position characteristic.
+pub fn parse_sample(data: &[u8]) -> Option<(u16, i16)> {
+    let b: [u8; 4] = data.try_into().ok()?;
+    Some((u16::from_le_bytes([b[0], b[1]]), i16::from_le_bytes([b[2], b[3]])))
+}
+
+pub fn target_bytes(raw: i32) -> [u8; 2] {
+    (raw.clamp(0, HEIGHT_MAX as i32) as u16).to_le_bytes()
+}
+
+/// Decides after each sample whether a move to `target` is over.
+pub struct Move {
+    target: u16,
+    closest: u16,
+    idle: u32,
+}
+
+impl Move {
+    pub fn new(target: u16) -> Move {
+        Move { target, closest: u16::MAX, idle: 0 }
+    }
+
+    pub fn is_finished(&mut self, height: u16, speed: i16) -> bool {
+        let distance = height.abs_diff(self.target);
+        self.closest = self.closest.min(distance);
+        // The desk backs off when it hits something; never push against that again.
+        if distance > self.closest.saturating_add(50) {
+            return true;
+        }
+        self.idle = if speed == 0 { self.idle + 1 } else { 0 };
+        self.idle >= if distance < 50 { 3 } else { 20 }
+    }
+}
+
+/// Moves the desk to the other position when its height has not changed much for a while.
+/// Times are seconds on any monotonic clock.
+pub struct AutoSwitch {
+    pub sitting: Option<u16>,
+    pub standing: Option<u16>,
+    pub sit_secs: f64,
+    pub stand_secs: f64,
+    warning_ends: Option<f64>,
+    can_postpone: bool,
+    anchor: Option<u16>,
+    since: f64,
+    last_tick: f64,
+    postponed_until: Option<f64>,
+}
+
+impl Default for AutoSwitch {
+    fn default() -> Self {
+        AutoSwitch {
+            sitting: None,
+            standing: None,
+            sit_secs: 45.0 * 60.0,
+            stand_secs: 20.0 * 60.0,
+            warning_ends: None,
+            can_postpone: true,
+            anchor: None,
+            since: f64::NEG_INFINITY,
+            last_tick: f64::NEG_INFINITY,
+            postponed_until: None,
+        }
+    }
+}
+
+impl AutoSwitch {
+    /// Call about once a second. Returns the height to move to once the warning has run out.
+    /// `idle` is the time since the last keyboard or mouse input; `None` if unknown, which never moves.
+    pub fn update(&mut self, now: f64, height: u16, idle: Option<f64>) -> Option<u16> {
+        let last_tick = std::mem::replace(&mut self.last_tick, now);
+        let present = idle.is_some_and(|i| i < AWAY);
+        let steady = self.anchor.is_some_and(|a| height.abs_diff(a) < BIG_CHANGE);
+        // A gap means the computer slept or the desk was disconnected.
+        let target = self.target_for(height).filter(|_| present && steady && now - last_tick < 10.0);
+        let Some(target) = target else {
+            self.restart(now, height);
+            return None;
+        };
+        let wait = if Some(target) == self.standing { self.sit_secs } else { self.stand_secs };
+        let warn_at = self.postponed_until.unwrap_or(self.since + wait - WARNING);
+        if now < warn_at {
+            return None;
+        }
+        let ends = *self.warning_ends.get_or_insert(now + WARNING);
+        if now < ends {
+            return None;
+        }
+        self.restart(now, height);
+        Some(target)
+    }
+
+    pub fn postpone(&mut self, now: f64) {
+        if self.can_postpone && self.warning_ends.is_some() {
+            self.can_postpone = false;
+            self.warning_ends = None;
+            self.postponed_until = Some(now + POSTPONEMENT);
+        }
+    }
+
+    pub fn move_now(&mut self, now: f64) {
+        if self.warning_ends.is_some() {
+            self.warning_ends = Some(now);
+        }
+    }
+
+    pub fn warning_ends(&self) -> Option<f64> {
+        self.warning_ends
+    }
+
+    pub fn can_postpone(&self) -> bool {
+        self.can_postpone
+    }
+
+    /// The other saved position: standing when the desk is nearer the sitting height.
+    pub fn target_for(&self, height: u16) -> Option<u16> {
+        let (sit, stand) = (self.sitting?, self.standing?);
+        Some(if height.abs_diff(sit) <= height.abs_diff(stand) { stand } else { sit })
+    }
+
+    fn restart(&mut self, now: f64, height: u16) {
+        self.anchor = Some(height);
+        self.since = now;
+        self.warning_ends = None;
+        self.can_postpone = true;
+        self.postponed_until = None;
+    }
+}
+
+/// Whether to stay connected: let go when nobody has used this computer for a while, unless the desk is moving.
+pub fn keep_connection(idle: Option<f64>, moving: bool) -> bool {
+    moving || idle.map_or(true, |i| i < RELEASE_AFTER)
+}
+
+/// Menu bar and tooltip text: the countdown while a warning runs, else the height.
+pub fn tray_text(height: Option<u16>, countdown: Option<u32>) -> String {
+    match (countdown, height) {
+        (Some(s), _) => format!("↕ {}:{:02}", s / 60, s % 60),
+        (None, Some(h)) => format!("↕ {}", centimeters(h)),
+        (None, None) => "↕ –".into(),
+    }
+}
+
+/// A target a little above or below the current height, kept within the desk's range.
+pub fn shifted(height: u16, delta: i32) -> u16 {
+    (height as i32 + delta).clamp(0, HEIGHT_MAX as i32) as u16
+}
+
+/// Whole seconds left until `ends`, rounded up.
+pub fn seconds_left(ends: f64, now: f64) -> u32 {
+    (ends - now).max(0.0).ceil() as u32
+}
+
+/// Some systems (KDE on Wayland) may report an idle time of 0 forever, which would always look like someone is here.
+/// Idle times are trusted only after one has risen above a few seconds.
+#[derive(Default)]
+pub struct IdleCheck {
+    rose: bool,
+}
+
+impl IdleCheck {
+    pub fn check(&mut self, raw: Option<f64>) -> Option<f64> {
+        self.rose |= raw.is_some_and(|i| i >= 5.0);
+        raw.filter(|_| self.rose)
+    }
+}
+
+/// A nudge that waited in the queue longer than this is from a button that was released long ago.
+pub fn nudge_is_fresh(age: std::time::Duration) -> bool {
+    age < std::time::Duration::from_millis(400)
+}
+
+/// The desk reports its position only when it changes, so a while without a report means it stands still.
+pub fn current_speed(last_speed: i16, since_report: std::time::Duration) -> i16 {
+    if since_report < std::time::Duration::from_millis(300) { last_speed } else { 0 }
+}
+
+/// A height typed in by the user in centimetres, as a raw desk value; `None` outside the desk's 62–127 cm.
+pub fn raw_from_cm(cm: f64) -> Option<u16> {
+    (62.0..=127.0).contains(&cm).then(|| ((cm - 62.0) * 100.0).round() as u16)
+}
+
+/// Whether a desk id reported by the Bluetooth task is new and should be saved. Only a change counts, so a desk
+/// the user just told the app to forget is not saved again by a report that was still on its way.
+pub fn remember_desk(previous: Option<&str>, current: Option<&str>) -> bool {
+    current.is_some() && current != previous
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remember_only_a_changed_desk() {
+        assert!(remember_desk(None, Some("a")));
+        assert!(remember_desk(Some("a"), Some("b")));
+        assert!(!remember_desk(Some("a"), Some("a")), "same desk again, e.g. right after forgetting it");
+        assert!(!remember_desk(Some("a"), None));
+    }
+
+    #[test]
+    fn typed_heights() {
+        assert_eq!(raw_from_cm(62.0), Some(0));
+        assert_eq!(raw_from_cm(74.0), Some(1200));
+        assert_eq!(raw_from_cm(112.5), Some(5050));
+        assert_eq!(raw_from_cm(127.0), Some(6500));
+        assert_eq!(raw_from_cm(61.9), None);
+        assert_eq!(raw_from_cm(127.1), None);
+        assert_eq!(raw_from_cm(f64::NAN), None);
+    }
+
+    #[test]
+    fn silence_means_standing_still() {
+        use std::time::Duration;
+        assert_eq!(current_speed(300, Duration::from_millis(100)), 300);
+        assert_eq!(current_speed(300, Duration::from_millis(400)), 0);
+    }
+
+    #[test]
+    fn idle_untrusted_until_it_rises() {
+        let mut c = IdleCheck::default();
+        assert_eq!(c.check(Some(0.0)), None);
+        assert_eq!(c.check(Some(2.0)), None);
+        assert_eq!(c.check(Some(6.0)), Some(6.0));
+        assert_eq!(c.check(Some(0.0)), Some(0.0), "trusted from then on");
+        assert_eq!(c.check(None), None);
+    }
+
+    #[test]
+    fn stale_nudges_are_dropped() {
+        use std::time::Duration;
+        assert!(nudge_is_fresh(Duration::from_millis(100)));
+        assert!(!nudge_is_fresh(Duration::from_millis(500)));
+    }
+
+    #[test]
+    fn seconds_left_rounds_up() {
+        assert_eq!(seconds_left(2700.0, 2640.0), 60);
+        assert_eq!(seconds_left(2700.0, 2699.2), 1);
+        assert_eq!(seconds_left(2700.0, 2705.0), 0);
+    }
+
+    #[test]
+    fn tray_text_shows_height() {
+        assert_eq!(tray_text(Some(1200), None), "↕ 74 cm");
+        assert_eq!(tray_text(None, None), "↕ –");
+    }
+
+    #[test]
+    fn tray_text_shows_countdown() {
+        assert_eq!(tray_text(Some(1200), Some(59)), "↕ 0:59");
+        assert_eq!(tray_text(None, Some(60)), "↕ 1:00");
+    }
+
+    #[test]
+    fn shifted_within_range() {
+        assert_eq!(shifted(1200, 100), 1300);
+        assert_eq!(shifted(50, -100), 0);
+        assert_eq!(shifted(6450, 100), 6500);
+    }
+
+    #[test]
+    fn centimeters_range() {
+        assert_eq!(centimeters(0), "62 cm");
+        assert_eq!(centimeters(6500), "127 cm");
+    }
+
+    #[test]
+    fn parse_sample_valid() {
+        assert_eq!(parse_sample(&[0xB0, 0x04, 0x9C, 0xFF]), Some((1200, -100)));
+    }
+
+    #[test]
+    fn parse_sample_short() {
+        assert_eq!(parse_sample(&[1, 2]), None);
+    }
+
+    #[test]
+    fn target_bytes_value() {
+        assert_eq!(target_bytes(1200), [0xB0, 0x04]);
+    }
+
+    #[test]
+    fn target_bytes_clamped() {
+        assert_eq!(target_bytes(9999), target_bytes(6500));
+        assert_eq!(target_bytes(-5), target_bytes(0));
+    }
+
+    #[test]
+    fn move_arrives() {
+        let mut m = Move::new(1000);
+        assert!(!m.is_finished(0, 0), "starting");
+        assert!(!m.is_finished(500, 300), "moving");
+        assert!(!m.is_finished(998, 0), "briefly still");
+        assert!(!m.is_finished(998, 0), "briefly still");
+        assert!(m.is_finished(998, 0), "arrived");
+    }
+
+    #[test]
+    fn move_obstacle() {
+        let mut m = Move::new(0);
+        assert!(!m.is_finished(3000, -300));
+        assert!(m.is_finished(3100, 300), "desk backs off from an obstacle");
+    }
+
+    #[test]
+    fn move_stuck_after_20() {
+        let mut m = Move::new(5000);
+        let ticks = (1..=30).find(|_| m.is_finished(100, 0));
+        assert_eq!(ticks, Some(20));
+    }
+
+    fn auto() -> AutoSwitch {
+        AutoSwitch { sitting: Some(1200), standing: Some(5000), ..AutoSwitch::default() }
+    }
+
+    /// Ticks once a second; returns when and where the desk would move.
+    fn run(a: &mut AutoSwitch, times: std::ops::RangeInclusive<i32>, height: u16, idle: Option<f64>) -> Option<(i32, u16)> {
+        times.into_iter().find_map(|s| a.update(s as f64, height, idle).map(|t| (s, t)))
+    }
+
+    const HERE: Option<f64> = Some(0.0);
+
+    #[test]
+    fn warning_60s_before() {
+        let mut a = auto();
+        assert_eq!(run(&mut a, 0..=2639, 1200, HERE), None);
+        assert_eq!(a.warning_ends(), None);
+        assert_eq!(run(&mut a, 2640..=2640, 1200, HERE), None);
+        assert_eq!(a.warning_ends(), Some(2700.0));
+    }
+
+    #[test]
+    fn sitting_switches_after_45min() {
+        let mut a = auto();
+        assert_eq!(run(&mut a, 0..=4000, 1200, HERE), Some((2700, 5000)));
+        assert_eq!(a.warning_ends(), None, "warning gone after the move");
+    }
+
+    #[test]
+    fn standing_switches_after_20min() {
+        let mut a = auto();
+        assert_eq!(run(&mut a, 0..=3000, 5000, HERE), Some((1200, 1200)));
+    }
+
+    #[test]
+    fn small_change_ignored() {
+        let mut a = auto();
+        run(&mut a, 0..=1000, 1200, HERE);
+        assert_eq!(run(&mut a, 1001..=2700, 2900, HERE).map(|r| r.0), Some(2700), "17 cm is only a correction");
+    }
+
+    #[test]
+    fn big_change_restarts() {
+        let mut a = auto();
+        run(&mut a, 0..=1000, 1200, HERE);
+        assert_eq!(run(&mut a, 1001..=4000, 3300, HERE), Some((2201, 1200)));
+    }
+
+    #[test]
+    fn away_restarts() {
+        let mut a = auto();
+        run(&mut a, 0..=999, 1200, HERE);
+        assert_eq!(run(&mut a, 1000..=1000, 1200, Some(200.0)), None);
+        assert_eq!(run(&mut a, 1001..=5000, 1200, HERE).map(|r| r.0), Some(3700));
+    }
+
+    #[test]
+    fn gap_restarts() {
+        let mut a = auto();
+        run(&mut a, 0..=100, 1200, HERE);
+        assert_eq!(run(&mut a, 5000..=5000, 1200, HERE), None, "no move right after a gap");
+        assert_eq!(run(&mut a, 5001..=9000, 1200, HERE).map(|r| r.0), Some(7700));
+    }
+
+    #[test]
+    fn postpone_once() {
+        let mut a = auto();
+        run(&mut a, 0..=2650, 1200, HERE);
+        assert!(a.can_postpone());
+        a.postpone(2650.0);
+        assert!(!a.can_postpone());
+        assert_eq!(a.warning_ends(), None);
+        assert_eq!(run(&mut a, 2651..=3249, 1200, HERE), None);
+        assert_eq!(a.warning_ends(), None, "10 min of quiet");
+        assert_eq!(run(&mut a, 3250..=3250, 1200, HERE), None);
+        assert_eq!(a.warning_ends(), Some(3310.0), "second warning");
+        a.postpone(3260.0);
+        assert_eq!(a.warning_ends(), Some(3310.0), "no second postponement");
+        assert_eq!(run(&mut a, 3251..=4000, 1200, HERE).map(|r| r.0), Some(3310));
+        assert!(a.can_postpone(), "next round may postpone again");
+    }
+
+    #[test]
+    fn move_now() {
+        let mut a = auto();
+        run(&mut a, 0..=2650, 1200, HERE);
+        a.move_now(2650.0);
+        assert_eq!(run(&mut a, 2651..=2651, 1200, HERE).map(|r| r.1), Some(5000));
+    }
+
+    #[test]
+    fn without_presets_never() {
+        let mut a = auto();
+        a.standing = None;
+        assert_eq!(run(&mut a, 0..=9000, 1200, HERE), None);
+    }
+
+    #[test]
+    fn without_idle_never() {
+        let mut a = auto();
+        assert_eq!(run(&mut a, 0..=9000, 1200, None), None);
+    }
+
+    #[test]
+    fn target_is_the_other_position() {
+        let a = auto();
+        assert_eq!(a.target_for(1300), Some(5000));
+        assert_eq!(a.target_for(4800), Some(1200));
+    }
+
+    #[test] fn keep_connection_active() { assert!(keep_connection(Some(10.0), false)); }
+    #[test] fn keep_connection_away() { assert!(!keep_connection(Some(300.0), false)); }
+    #[test] fn keep_connection_while_moving() { assert!(keep_connection(Some(9999.0), true)); }
+    #[test] fn keep_connection_unknown_idle() { assert!(keep_connection(None, false)); }
+}

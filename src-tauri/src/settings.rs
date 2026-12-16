@@ -1,0 +1,111 @@
+//! User settings, kept as a small JSON file in the system's config folder.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Settings {
+    pub sitting: Option<u16>,
+    pub standing: Option<u16>,
+    pub auto: bool,
+    pub sit_minutes: u32,
+    pub stand_minutes: u32,
+    /// The desk found last time; see `desk::spawn`.
+    pub desk_id: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, desk_id: None }
+    }
+}
+
+/// Reads the settings; a missing or unreadable file gives the defaults, out-of-range values are corrected.
+pub fn load(path: &Path) -> Settings {
+    let mut s: Settings = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    s.sit_minutes = s.sit_minutes.clamp(5, 180);
+    s.stand_minutes = s.stand_minutes.clamp(5, 120);
+    s.sitting = s.sitting.filter(|h| *h <= crate::logic::HEIGHT_MAX);
+    s.standing = s.standing.filter(|h| *h <= crate::logic::HEIGHT_MAX);
+    s
+}
+
+pub fn save(path: &Path, s: &Settings) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, serde_json::to_vec_pretty(s)?)
+}
+
+pub fn default_path() -> PathBuf {
+    dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("DeskShift").join("settings.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("deskshift-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("settings.json")
+    }
+
+    #[test]
+    fn roundtrip() {
+        let path = temp("roundtrip");
+        let s = Settings {
+            sitting: Some(1419),
+            standing: Some(5480),
+            auto: false,
+            sit_minutes: 50,
+            stand_minutes: 15,
+            desk_id: Some("78d4c512-a871-2a99-1131-74adae761e86".into()),
+        };
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path), s);
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        assert_eq!(load(&temp("missing")), Settings::default());
+    }
+
+    #[test]
+    fn corrupt_file_gives_defaults() {
+        let path = temp("corrupt");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{nonsense").unwrap();
+        assert_eq!(load(&path), Settings::default());
+    }
+
+    #[test]
+    fn minutes_clamped() {
+        let path = temp("clamped");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"sit_minutes": 0, "stand_minutes": 999}"#).unwrap();
+        let s = load(&path);
+        assert_eq!((s.sit_minutes, s.stand_minutes), (5, 120));
+        std::fs::write(&path, r#"{"sit_minutes": 999, "stand_minutes": 0}"#).unwrap();
+        let s = load(&path);
+        assert_eq!((s.sit_minutes, s.stand_minutes), (180, 5));
+    }
+
+    #[test]
+    fn heights_out_of_range_dropped() {
+        let path = temp("heights");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"sitting": 7000, "standing": 5000}"#).unwrap();
+        let s = load(&path);
+        assert_eq!((s.sitting, s.standing), (None, Some(5000)));
+    }
+
+    #[test]
+    fn default_path_ends_in_app_folder() {
+        assert!(default_path().ends_with("DeskShift/settings.json"));
+    }
+}

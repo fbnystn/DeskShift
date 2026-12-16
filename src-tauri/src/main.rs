@@ -244,12 +244,13 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let settings_path = settings::default_path();
-            let desk = desk::spawn();
+            let loaded = settings::load(&settings_path);
+            let desk = desk::spawn(loaded.desk_id.clone());
             let mut changes = desk.state.clone();
             app.manage(AppState {
                 commands: desk.commands,
                 desk: desk.state,
-                settings: Mutex::new(settings::load(&settings_path)),
+                settings: Mutex::new(loaded),
                 settings_path,
                 view: Mutex::new(View::default()),
                 auto: Mutex::new(logic::AutoSwitch::default()),
@@ -292,7 +293,12 @@ fn main() {
                 publish(&handle);
                 while changes.changed().await.is_ok() {
                     // For troubleshooting: visible when started from a terminal.
-                    eprintln!("DeskShift: {:?}", *changes.borrow());
+                    let desk = changes.borrow().clone();
+                    eprintln!("DeskShift: {desk:?}");
+                    let state = handle.state::<AppState>();
+                    if desk.id.is_some() && desk.id != state.settings.lock().unwrap().desk_id {
+                        state.change_settings(|s| s.desk_id = desk.id.clone());
+                    }
                     publish(&handle);
                 }
             });

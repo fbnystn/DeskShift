@@ -64,6 +64,8 @@ impl Status {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeskState {
+    /// The id of the desk this computer connected to, remembered so it is found again without pairing mode.
+    pub id: Option<String>,
     pub height: Option<u16>,
     pub status: Status,
     pub moving: bool,
@@ -86,9 +88,10 @@ pub struct Desk {
     pub state: watch::Receiver<DeskState>,
 }
 
-pub fn spawn() -> Desk {
+// shortcut: only the remembered desk is used from then on; to switch desks, remove "desk_id" from the settings file.
+pub fn spawn(known: Option<String>) -> Desk {
     let (commands, rx) = mpsc::unbounded_channel();
-    let (tx, state) = watch::channel(DeskState { height: None, status: Status::Starting, moving: false });
+    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false });
     tauri::async_runtime::spawn(run(rx, tx));
     Desk { commands, state }
 }
@@ -131,7 +134,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
             }
         }
         let end = tokio::select! {
-            found = find(&adapter, &state) => match found {
+            found = find(&adapter, &state, state.borrow().id.clone()) => match found {
                 Ok(p) => serve(&adapter, p, &mut commands, &state).await,
                 Err(status) => { set(status); End::Lost }
             },
@@ -182,7 +185,7 @@ fn status_of(e: btleplug::Error) -> Status {
 }
 
 /// Finds the desk: one this computer is already connected to, else the first that advertises the Linak service.
-async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>) -> Result<Peripheral, Status> {
+async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option<String>) -> Result<Peripheral, Status> {
     loop {
         if adapter.adapter_state().await.map_err(status_of)? == CentralState::PoweredOff {
             state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::BluetoothOff) != Status::BluetoothOff);
@@ -190,19 +193,22 @@ async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>) -> Result<Per
             continue;
         }
         state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::Searching) != Status::Searching);
-        let known = RetrievePeripheralsOptions { services: Some(vec![CONTROL]), ..Default::default() };
-        if let Some(p) = adapter.retrieve_peripherals(known).await.ok().and_then(|v| v.into_iter().next()) {
+        let connected = RetrievePeripheralsOptions { services: Some(vec![CONTROL]), ..Default::default() };
+        let connected = adapter.retrieve_peripherals(connected).await.unwrap_or_default();
+        if let Some(p) = connected.into_iter().find(|p| known.is_none() || Some(p.id().to_string()) == known) {
             return Ok(p);
         }
         // A scan left running by a pause would make BlueZ refuse the next one.
         let _ = adapter.stop_scan().await;
-        adapter.start_scan(ScanFilter { services: vec![CONTROL] }).await.map_err(status_of)?;
+        // A paired desk leaves the service out of its advertisement, so scan for everything once it is known.
+        let filter = if known.is_some() { ScanFilter::default() } else { ScanFilter { services: vec![CONTROL] } };
+        adapter.start_scan(filter).await.map_err(status_of)?;
         for _ in 0..20 {
             tokio::time::sleep(Duration::from_millis(500)).await;
             // BlueZ merges scan filters of all programs, so check the service ourselves.
             for p in adapter.peripherals().await.map_err(status_of)? {
                 if let Ok(Some(props)) = p.properties().await {
-                    if props.services.contains(&CONTROL) {
+                    if is_our_desk(&p.id().to_string(), &props.services, known.as_deref()) {
                         let _ = adapter.stop_scan().await;
                         return Ok(p);
                     }
@@ -238,6 +244,7 @@ async fn serve(
         let _ = desk.disconnect().await;
         return End::Lost;
     }
+    state.send_modify(|s| s.id = Some(desk.id().to_string()));
     let chars: HashMap<Uuid, Characteristic> = desk.characteristics().into_iter().map(|c| (c.uuid, c)).collect();
     let (Some(position), true, true) = (chars.get(&POSITION), chars.contains_key(&COMMAND), chars.contains_key(&REFERENCE)) else {
         let _ = desk.disconnect().await;
@@ -376,9 +383,35 @@ async fn write(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, uuid: U
     }
 }
 
+/// A paired desk advertises without the Linak service, so once known it is recognised by its id;
+/// an unknown desk only shows the service while in pairing mode.
+fn is_our_desk(id: &str, services: &[Uuid], known: Option<&str>) -> bool {
+    match known {
+        Some(known) => id == known,
+        None => services.contains(&CONTROL),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_desk_without_service() {
+        assert!(is_our_desk("desk-a", &[], Some("desk-a")));
+    }
+
+    #[test]
+    fn new_desk_needs_pairing_mode() {
+        assert!(is_our_desk("desk-a", &[CONTROL], None));
+        assert!(!is_our_desk("desk-a", &[], None));
+    }
+
+    #[test]
+    fn other_desk_ignored_once_ours_is_known() {
+        assert!(!is_our_desk("desk-b", &[CONTROL], Some("desk-a")));
+        assert!(!is_our_desk("desk-b", &[], Some("desk-a")));
+    }
 
     #[test]
     fn linak_uuids() {

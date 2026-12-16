@@ -11,11 +11,13 @@ pub struct Settings {
     pub auto: bool,
     pub sit_minutes: u32,
     pub stand_minutes: u32,
+    /// The desk found last time; see `desk::spawn`.
+    pub desk_id: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20 }
+        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, desk_id: None }
     }
 }
 
@@ -56,7 +58,14 @@ mod tests {
     #[test]
     fn roundtrip() {
         let path = temp("roundtrip");
-        let s = Settings { sitting: Some(1419), standing: Some(5480), auto: false, sit_minutes: 50, stand_minutes: 15 };
+        let s = Settings {
+            sitting: Some(1419),
+            standing: Some(5480),
+            auto: false,
+            sit_minutes: 50,
+            stand_minutes: 15,
+            desk_id: Some("78d4c512-a871-2a99-1131-74adae761e86".into()),
+        };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
     }

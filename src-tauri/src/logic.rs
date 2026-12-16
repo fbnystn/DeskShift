@@ -202,9 +202,43 @@ pub fn remember_desk(previous: Option<&str>, current: Option<&str>) -> bool {
     current.is_some() && current != previous
 }
 
+/// Where to put the panel for a tray click at `click` (Linux): centred on the click, above it when the tray is in
+/// the lower half of the screen and below it otherwise, and always fully on the monitor. All values in pixels;
+/// `monitor` is (x, y, width, height).
+pub fn panel_position(click: (f64, f64), panel: (f64, f64), monitor: (f64, f64, f64, f64)) -> (f64, f64) {
+    const MARGIN: f64 = 8.0;
+    let (mx, my, mw, mh) = monitor;
+    let x = (click.0 - panel.0 / 2.0).clamp(mx + MARGIN, (mx + mw - panel.0 - MARGIN).max(mx + MARGIN));
+    let y = if click.1 > my + mh / 2.0 { click.1 - panel.1 - MARGIN } else { click.1 + MARGIN };
+    (x, y.clamp(my + MARGIN, (my + mh - panel.1 - MARGIN).max(my + MARGIN)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 1920.0, 1080.0);
+    const PANEL: (f64, f64) = (260.0, 400.0);
+
+    #[test]
+    fn panel_above_a_bottom_tray() {
+        assert_eq!(panel_position((1000.0, 1060.0), PANEL, SCREEN), (870.0, 652.0));
+    }
+
+    #[test]
+    fn panel_below_a_top_tray() {
+        assert_eq!(panel_position((1000.0, 15.0), PANEL, SCREEN), (870.0, 23.0));
+    }
+
+    #[test]
+    fn panel_stays_on_screen_at_the_right_edge() {
+        assert_eq!(panel_position((1910.0, 1060.0), PANEL, SCREEN).0, 1920.0 - 260.0 - 8.0);
+    }
+
+    #[test]
+    fn panel_on_a_second_monitor() {
+        assert_eq!(panel_position((1930.0, 1060.0), PANEL, (1920.0, 0.0, 1920.0, 1080.0)).0, 1928.0);
+    }
 
     #[test]
     fn remember_only_a_changed_desk() {

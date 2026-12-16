@@ -16,7 +16,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+#[cfg(not(target_os = "linux"))]
 use tauri_plugin_positioner::{Position, WindowExt};
 use tokio::sync::{mpsc, watch};
 
@@ -124,7 +125,14 @@ pub fn publish(app: &AppHandle) {
 /// The panel's content height changes with the connection and the settings shown.
 #[tauri::command]
 fn fit_panel(height: f64, window: tauri::WebviewWindow) {
-    let _ = window.set_size(tauri::LogicalSize::new(260.0, height.clamp(120.0, 900.0)));
+    let size = tauri::LogicalSize::new(260.0, height.clamp(120.0, 900.0));
+    let _ = window.set_size(size);
+    // A panel above a bottom tray must grow upwards, not over the taskbar.
+    #[cfg(target_os = "linux")]
+    if let Some(click) = *LAST_CLICK.lock().unwrap() {
+        let scale = window.scale_factor().unwrap_or(1.0);
+        place_at_click(&window, click, size.to_physical(scale));
+    }
 }
 
 #[tauri::command]
@@ -219,29 +227,92 @@ fn quit(app: AppHandle, state: State<AppState>) {
     app.exit(0);
 }
 
-fn toggle_panel(app: &AppHandle) {
+/// Where the tray icon was last clicked, in physical pixels; the panel opens next to it (Linux only, where the
+/// positioner plugin cannot find the tray). `None` when the panel was opened from the menu or a notification.
+#[cfg(target_os = "linux")]
+static LAST_CLICK: Mutex<Option<PhysicalPosition<f64>>> = Mutex::new(None);
+
+/// When the panel last hid because it lost focus. Clicking the tray icon of an open panel first takes the focus
+/// away, which hides it, and then reports the click, which must not open it again.
+#[cfg(target_os = "linux")]
+static HIDDEN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn toggle_panel(app: &AppHandle, click: Option<PhysicalPosition<f64>>) {
+    #[cfg(target_os = "linux")]
+    if HIDDEN_AT.lock().unwrap().take().is_some_and(|t| logic::closed_by_this_click(t.elapsed())) {
+        return;
+    }
     match app.get_webview_window("panel") {
         Some(panel) if panel.is_visible().unwrap_or(false) => {
             let _ = panel.hide();
         }
-        _ => show_panel(app),
+        _ => show_panel_at(app, click),
     }
 }
 
 pub fn show_panel(app: &AppHandle) {
+    show_panel_at(app, None);
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn show_panel_at(app: &AppHandle, click: Option<PhysicalPosition<f64>>) {
     let Some(panel) = app.get_webview_window("panel") else { return };
-    // Linux trays report no clicks or position, so the panel opens at the top right there.
     #[cfg(target_os = "macos")]
     let _ = panel.move_window(Position::TrayBottomCenter);
     #[cfg(target_os = "windows")]
     let _ = panel.move_window(Position::TrayCenter);
     #[cfg(target_os = "linux")]
-    let _ = panel.move_window(Position::TopRight);
+    {
+        // Opened from the menu or a notification: next to where the tray icon was last clicked, or else where the
+        // tray most likely is.
+        let mut last = LAST_CLICK.lock().unwrap();
+        *last = click.or(*last).or_else(|| guess_tray(&panel));
+        if let (Some(click), Ok(size)) = (*last, panel.outer_size()) {
+            place_at_click(&panel, click, size);
+        }
+    }
     let _ = panel.show();
     let _ = panel.set_focus();
 }
 
+/// Puts the panel next to the tray icon, within the free area of the monitor that was clicked. All in physical pixels.
+#[cfg(target_os = "linux")]
+fn place_at_click(panel: &tauri::WebviewWindow, click: PhysicalPosition<f64>, size: tauri::PhysicalSize<u32>) {
+    let monitor = panel.monitor_from_point(click.x, click.y).ok().flatten().or_else(|| panel.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return };
+    let (x, y) = logic::panel_position((click.x, click.y), (size.width as f64, size.height as f64), free_area(&monitor));
+    let _ = panel.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+}
+
+/// The monitor without its panels and taskbars, as (x, y, width, height); the whole monitor if that is unknown.
+#[cfg(target_os = "linux")]
+fn free_area(monitor: &tauri::Monitor) -> (f64, f64, f64, f64) {
+    let work = monitor.work_area();
+    let (at, size) = if work.size.width > 0 && work.size.height > 0 {
+        (work.position, work.size)
+    } else {
+        (*monitor.position(), *monitor.size())
+    };
+    (at.x as f64, at.y as f64, size.width as f64, size.height as f64)
+}
+
+/// Where the tray icon probably is before it was ever clicked: at the right end of the primary monitor's taskbar.
+#[cfg(target_os = "linux")]
+fn guess_tray(panel: &tauri::WebviewWindow) -> Option<PhysicalPosition<f64>> {
+    let monitor = panel.primary_monitor().ok().flatten()?;
+    let (at, size) = (monitor.position(), monitor.size());
+    let whole = (at.x as f64, at.y as f64, size.width as f64, size.height as f64);
+    let (x, y) = logic::tray_guess(whole, free_area(&monitor));
+    Some(PhysicalPosition::new(x, y))
+}
+
 fn main() {
+    // Wayland ignores where a window asks to be, so the panel could not open next to the tray icon.
+    // Through XWayland it can; text may look a little softer with fractional scaling.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GDK_BACKEND").is_none() {
+        std::env::set_var("GDK_BACKEND", "x11");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
@@ -252,6 +323,10 @@ fn main() {
             // The panel closes when it loses focus, and a held button must not keep the desk moving.
             if window.label() == "panel" && matches!(event, WindowEvent::Focused(false)) {
                 let _ = window.hide();
+                #[cfg(target_os = "linux")]
+                {
+                    *HIDDEN_AT.lock().unwrap() = Some(std::time::Instant::now());
+                }
                 window.state::<AppState>().send(Command::Stop);
             }
         })
@@ -274,7 +349,8 @@ fn main() {
 
             WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html".into()))
                 .title("DeskShift")
-                .inner_size(260.0, 440.0)
+                // GTK never makes the window smaller than it started, and the content sets the height anyway.
+                .inner_size(260.0, if cfg!(target_os = "linux") { 120.0 } else { 440.0 })
                 .resizable(false)
                 .decorations(false)
                 .always_on_top(true)
@@ -290,14 +366,14 @@ fn main() {
                 .menu(&Menu::with_items(app, &[&open, &quit_item])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => toggle_panel(app),
+                    "open" => toggle_panel(app, None),
                     "quit" => quit(app.clone(), app.state::<AppState>()),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
                     tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                        toggle_panel(tray.app_handle());
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, .. } = event {
+                        toggle_panel(tray.app_handle(), Some(position));
                     }
                 })
                 .build(app)?;

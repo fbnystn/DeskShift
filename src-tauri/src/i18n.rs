@@ -17,6 +17,7 @@ const STRINGS: &[(&str, &str)] = &[
     ("Save a sitting and a standing height first", "Erst Sitz- und Stehhöhe speichern"),
     ("Quit", "Beenden"),
     ("Forget desk", "Tisch entkoppeln"),
+    ("Saved", "Gespeichert ✓"),
     ("Really forget the desk?", "Wirklich entkoppeln?"),
     ("Hold the Bluetooth button on the desk until it blinks", "Bluetooth-Taste am Tisch gedrückt halten, bis sie blinkt"),
     ("Open DeskShift", "DeskShift öffnen"),

@@ -11,7 +11,7 @@ Download the package for your system from [Releases](https://github.com/fbnystn/
 - **Windows** (64-bit): run `DeskShift-…-Windows-x64.msi`. The installer is not signed, so SmartScreen warns on the first start: choose “More info” → “Run anyway”.
 - **Linux** (Debian, Ubuntu, Kubuntu): `sudo apt install ./DeskShift-…-Linux-amd64.deb`. Tested desktop: KDE Plasma.
 
-Tested with a real desk on macOS and Windows. Linux has not been tested with a real desk yet; feedback is welcome.
+Tested with a real desk on macOS, Windows and Linux (Kubuntu, KDE Plasma on Wayland).
 
 ## Connect the desk
 The first time, hold the Bluetooth button on the desk's control panel until it blinks. On Windows and Linux, pair the desk once in the system's Bluetooth settings first. DeskShift remembers the desk and finds it again by itself from then on. “Forget desk” in the panel makes it look for a desk in pairing mode again.

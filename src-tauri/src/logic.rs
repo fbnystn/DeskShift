@@ -213,9 +213,40 @@ pub fn panel_position(click: (f64, f64), panel: (f64, f64), monitor: (f64, f64, 
     (x, y.clamp(my + MARGIN, (my + mh - panel.1 - MARGIN).max(my + MARGIN)))
 }
 
+/// A point at the right end of the taskbar, for placing the panel before the tray icon was clicked: below the free
+/// area if the taskbar is at the bottom, else above it. Monitor and free area as (x, y, width, height).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn tray_guess(monitor: (f64, f64, f64, f64), free: (f64, f64, f64, f64)) -> (f64, f64) {
+    let above = free.1 - monitor.1;
+    let below = (monitor.1 + monitor.3) - (free.1 + free.3);
+    let x = free.0 + free.2 - 1.0;
+    if below >= above { (x, monitor.1 + monitor.3 - 1.0) } else { (x, monitor.1) }
+}
+
+/// Whether a tray click came right after the panel hid on losing focus, so that click is what hid it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn closed_by_this_click(since_hidden: std::time::Duration) -> bool {
+    since_hidden < std::time::Duration::from_millis(500)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_guess_bottom_and_top_taskbar() {
+        let screen = (0.0, 0.0, 2560.0, 1440.0);
+        assert_eq!(tray_guess(screen, (0.0, 0.0, 2560.0, 1396.0)), (2559.0, 1439.0));
+        assert_eq!(tray_guess(screen, (0.0, 44.0, 2560.0, 1396.0)), (2559.0, 0.0));
+        let below = tray_guess(screen, (0.0, 0.0, 2560.0, 1396.0));
+        assert_eq!(panel_position(below, (260.0, 400.0), (0.0, 0.0, 2560.0, 1396.0)), (2292.0, 988.0));
+    }
+
+    #[test]
+    fn tray_click_that_hid_the_panel_does_not_reopen_it() {
+        assert!(closed_by_this_click(std::time::Duration::from_millis(80)));
+        assert!(!closed_by_this_click(std::time::Duration::from_secs(3)));
+    }
 
     const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 1920.0, 1080.0);
     const PANEL: (f64, f64) = (260.0, 400.0);

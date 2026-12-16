@@ -11,7 +11,7 @@ Lade das Paket für dein System unter [Releases](https://github.com/fbnystn/Desk
 - **Windows** (64 Bit): `DeskShift-…-Windows-x64.msi` ausführen. Der Installer ist nicht signiert, SmartScreen warnt beim ersten Start: „Weitere Informationen“ → „Trotzdem ausführen“.
 - **Linux** (Debian, Ubuntu, Kubuntu): `sudo apt install ./DeskShift-…-Linux-amd64.deb`. Getestete Oberfläche: KDE Plasma.
 
-Mit einem echten Tisch getestet auf macOS und Windows. Linux ist noch nicht mit einem echten Tisch getestet, Rückmeldungen sind willkommen.
+Mit einem echten Tisch getestet auf macOS, Windows und Linux (Kubuntu, KDE Plasma unter Wayland).
 
 ## Tisch verbinden
 Beim ersten Mal die Bluetooth-Taste am Bedienteil gedrückt halten, bis sie blinkt. Unter Windows und Linux den Tisch vorher einmal in den Bluetooth-Einstellungen des Systems koppeln. DeskShift merkt sich den Tisch und findet ihn danach von selbst. „Tisch entkoppeln“ im Panel lässt die App wieder nach einem Tisch im Kopplungsmodus suchen.

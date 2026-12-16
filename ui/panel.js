@@ -37,12 +37,30 @@ function fit() {
   invoke('fit_panel', { height: document.querySelector('main').offsetHeight });
 }
 
-function saveAuto() {
-  invoke('set_auto', {
+/** Saves the switch and both times; `edited` is the minutes field to confirm with a short "Saved". */
+async function saveAuto(edited) {
+  await invoke('set_auto', {
     enabled: $('auto').checked,
     sitMinutes: Number($('sit-minutes').value) || 45,
     standMinutes: Number($('stand-minutes').value) || 20,
   });
+  if (edited) {
+    const saved = $(`${edited.id}-saved`);
+    saved.hidden = false;
+    clearTimeout(saved.timer);
+    saved.timer = setTimeout(() => { saved.hidden = true; }, 2000);
+  }
+}
+
+/** Minutes are saved while typing, once a valid number stands for a moment, not only when the field loses focus. */
+function minutesField(input) {
+  let timer = null;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const n = Number(input.value);
+    if (input.value !== '' && n >= Number(input.min) && n <= Number(input.max)) timer = setTimeout(() => saveAuto(input), 600);
+  });
+  input.onchange = () => { clearTimeout(timer); saveAuto(input); };
 }
 
 /** Up and Down move only while held: the desk halts about a second after the last nudge. */
@@ -98,9 +116,9 @@ async function start() {
     $('forget').textContent = t('Really forget the desk?');
     confirmTimer = setTimeout(() => { confirmTimer = null; $('forget').textContent = t('Forget desk'); }, 3000);
   };
-  $('auto').onchange = saveAuto;
-  $('sit-minutes').onchange = saveAuto;
-  $('stand-minutes').onchange = saveAuto;
+  $('auto').onchange = () => saveAuto();
+  minutesField($('sit-minutes'));
+  minutesField($('stand-minutes'));
   holdButton($('up'), true);
   holdButton($('down'), false);
 

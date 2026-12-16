@@ -55,7 +55,7 @@ UUID-Muster `99FAxxxx-338A-1024-8A49-009C0215F78A`. Suche über Dienst `0001`. B
 - **Kopplung:** Mac koppelt automatisch beim ersten Zugriff. Unter Windows und Linux wird der Tisch einmal über die Bluetooth-Einstellungen des Systems gekoppelt (README erklärt es).
 - **Releases:** Ein Tag `v2.*` baut per Matrix:
   - **Mac:** `.app` als ZIP, signiert und notarisiert mit den vorhandenen Secrets.
-  - **Windows:** Installer `.msi`, unsigniert (SmartScreen warnt beim ersten Start).
+  - **Windows:** Installer `.msi`, unsigniert. Vom Besitzer so entschieden: SmartScreen warnt beim ersten Start, eine Signatur kann später nachgerüstet werden.
   - **Linux:** `.deb` für Kubuntu.
   
   Tests laufen bei jedem Push auf allen drei Systemen.

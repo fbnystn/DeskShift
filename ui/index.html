@@ -8,6 +8,14 @@
 <body>
   <main>
     <p id="height" class="height" aria-live="polite">–</p>
+    <section id="warning" class="warning" hidden>
+      <p id="warning-text"></p>
+      <div class="row">
+        <button id="move-now" data-t="Move now"></button>
+        <button id="move-later" data-t="Move later"></button>
+        <span id="no-later" class="hint" data-t="Can’t postpone again" hidden></span>
+      </div>
+    </section>
     <div id="offline" hidden>
       <p id="status" class="hint"></p>
       <button id="reconnect" data-t="Reconnect"></button>

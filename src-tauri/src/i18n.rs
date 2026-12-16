@@ -22,6 +22,7 @@ const STRINGS: &[(&str, &str)] = &[
     ("The desk will move to {target} shortly", "Der Tisch fährt gleich auf {target}"),
     ("Desk moves to {target} in {seconds} s", "In {seconds} s fährt der Tisch auf {target}"),
     ("Move now", "Jetzt fahren"),
+    ("Click to move now or later", "Klicken, um jetzt oder später zu fahren"),
     ("Move later", "Später verstellen"),
     ("Can’t postpone again", "Kein weiteres Verschieben"),
     ("Starting Bluetooth …", "Bluetooth startet …"),

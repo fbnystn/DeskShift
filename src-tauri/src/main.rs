@@ -34,6 +34,9 @@ pub struct AppState {
 pub struct View {
     pub notice: Option<&'static str>,
     pub countdown: Option<u32>,
+    /// The warning text while an automatic move is coming.
+    pub warning: Option<String>,
+    pub can_postpone: bool,
 }
 
 /// Everything the panel shows, already as text in the user's language.
@@ -49,6 +52,8 @@ struct UiState {
     stand_minutes: u32,
     notice: Option<String>,
     countdown: Option<u32>,
+    warning: Option<String>,
+    can_postpone: bool,
 }
 
 impl AppState {
@@ -75,6 +80,8 @@ impl AppState {
             stand_minutes: s.stand_minutes,
             notice: view.notice.map(|n| i18n::t(n).into()),
             countdown: view.countdown,
+            warning: view.warning,
+            can_postpone: view.can_postpone,
         }
     }
 
@@ -183,11 +190,16 @@ fn quit(app: AppHandle, state: State<AppState>) {
 }
 
 fn toggle_panel(app: &AppHandle) {
-    let Some(panel) = app.get_webview_window("panel") else { return };
-    if panel.is_visible().unwrap_or(false) {
-        let _ = panel.hide();
-        return;
+    match app.get_webview_window("panel") {
+        Some(panel) if panel.is_visible().unwrap_or(false) => {
+            let _ = panel.hide();
+        }
+        _ => show_panel(app),
     }
+}
+
+pub fn show_panel(app: &AppHandle) {
+    let Some(panel) = app.get_webview_window("panel") else { return };
     // Linux trays report no clicks or position, so the panel opens at the top right there.
     #[cfg(target_os = "macos")]
     let _ = panel.move_window(Position::TrayBottomCenter);
@@ -200,10 +212,9 @@ fn toggle_panel(app: &AppHandle) {
 }
 
 fn main() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_positioner::init());
-    #[cfg(target_os = "macos")]
-    let builder = builder.plugin(tauri_nspanel::init());
-    builder
+    tauri::Builder::default()
+        .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_auto, move_now, postpone, quit
         ])

@@ -24,6 +24,10 @@ function render(s) {
   $('missing').hidden = !!(s.sitting && s.standing);
   $('notice').hidden = !s.notice;
   $('notice').textContent = s.notice ?? '';
+  $('warning').hidden = !s.warning;
+  $('warning-text').textContent = s.warning ?? '';
+  $('move-later').hidden = !s.can_postpone;
+  $('no-later').hidden = s.can_postpone;
   invoke('fit_panel', { height: document.querySelector('main').offsetHeight });
 }
 
@@ -70,6 +74,8 @@ async function start() {
   $('save-sit').onclick = () => invoke('save_preset', { which: 'sit' });
   $('save-stand').onclick = () => invoke('save_preset', { which: 'stand' });
   $('stop').onclick = () => invoke('stop');
+  $('move-now').onclick = () => invoke('move_now');
+  $('move-later').onclick = () => invoke('postpone');
   $('quit').onclick = () => invoke('quit');
   $('auto').onchange = saveAuto;
   $('sit-minutes').onchange = saveAuto;

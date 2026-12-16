@@ -18,4 +18,6 @@ hr { width: 100%; border: 0; border-top: 1px solid color-mix(in srgb, CanvasText
 .switch, .minutes { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .minutes input { width: 64px; font: inherit; }
 .plain { border: 0; background: none; }
+.warning { padding: 10px; border-radius: 8px; background: color-mix(in srgb, #e0a000 22%, Canvas); }
+.warning p { margin: 0 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
 [hidden] { display: none !important; }

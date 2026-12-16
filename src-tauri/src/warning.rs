@@ -1,150 +1,35 @@
-//! The silent warning before an automatic move.
-//! macOS and Windows: a small window at the top right that floats above full-screen apps and never takes the
-//! keyboard focus. Linux (Wayland allows no such window): a critical desktop notification with two actions.
+//! The silent warning before an automatic move, as a system notification.
+//! macOS and Windows: a plain notification; clicking it opens the panel with "Move now" and "Move later".
+//! Linux: a critical KDE notification with both actions as buttons.
 
 #[cfg(not(target_os = "linux"))]
-pub use window::{create, hide, show, update};
+pub use desktop::{create, hide, show, update};
 #[cfg(target_os = "linux")]
 pub use notification::{create, hide, show, update};
 
 #[cfg(not(target_os = "linux"))]
-mod window {
-    use serde::Serialize;
-    use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, WebviewUrl};
+mod desktop {
+    use tauri::AppHandle;
+    use tauri_plugin_notification::NotificationExt;
 
-    #[derive(Serialize, Clone)]
-    struct Payload<'a> {
-        text: &'a str,
-        can_postpone: bool,
-        /// Only set when the warning appears, so screen readers announce it once and not every second.
-        announce: Option<&'a str>,
-    }
-
-    const LABEL: &str = "warning";
-    const WIDTH: f64 = 380.0;
-    const HEIGHT: f64 = 96.0;
-
-    #[cfg(target_os = "macos")]
-    tauri_nspanel::tauri_panel! {
-        panel!(WarningPanel {
-            config: {
-                can_become_key_window: false,
-                is_floating_panel: true
-            }
-        })
-    }
-
+    /// A click on the notification opens the panel, where "Move now" and "Move later" are.
     pub fn create(app: &AppHandle) -> tauri::Result<()> {
-        #[cfg(target_os = "macos")]
-        {
-            use tauri_nspanel::{CollectionBehavior, PanelBuilder, PanelLevel, StyleMask};
-            PanelBuilder::<_, WarningPanel>::new(app, LABEL)
-                .url(WebviewUrl::App("warning.html".into()))
-                .size(Size::Logical(LogicalSize::new(WIDTH, HEIGHT)))
-                .level(PanelLevel::Status)
-                // AppKit crashes when a webview window loses its title bar, so keep it and make it invisible.
-                .style_mask(StyleMask::empty().titled().full_size_content_view().nonactivating_panel())
-                .collection_behavior(CollectionBehavior::new().can_join_all_spaces().full_screen_auxiliary().stationary())
-                .hides_on_deactivate(false)
-                .no_activate(true)
-                .has_shadow(true)
-                .build()?
-                // The panel builder creates the window visible and centered.
-                .hide();
-            hide_title_bar(app);
-        }
-        #[cfg(target_os = "windows")]
-        {
-            let window = tauri::WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("warning.html".into()))
-                .title("DeskShift")
-                .inner_size(WIDTH, HEIGHT)
-                .decorations(false)
-                .resizable(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .focused(false)
-                .visible(false)
-                .build()?;
-            no_activate(&window);
-        }
+        let handle = app.clone();
+        let _ = app.notification().on_action(move |_| crate::show_panel(&handle));
         Ok(())
     }
 
-    pub fn show(app: &AppHandle, text: &str, can_postpone: bool) {
-        let _ = app.emit_to(LABEL, "warning", Payload { text, can_postpone, announce: Some(text) });
-        let Some(window) = app.get_webview_window(LABEL) else { return };
-        if let Ok(Some(monitor)) = window.primary_monitor() {
-            let area = monitor.work_area();
-            let margin = (16.0 * monitor.scale_factor()) as i32;
-            let width = (WIDTH * monitor.scale_factor()) as i32;
-            let _ = window.set_position(PhysicalPosition::new(
-                area.position.x + area.size.width as i32 - width - margin,
-                area.position.y + margin,
-            ));
-        }
-        #[cfg(target_os = "macos")]
-        {
-            use tauri_nspanel::ManagerExt;
-            if let Ok(panel) = app.get_webview_panel(LABEL) {
-                panel.order_front_regardless();
-            }
-        }
-        #[cfg(target_os = "windows")]
-        show_without_focus(&window);
-    }
-
-    pub fn update(app: &AppHandle, text: &str, can_postpone: bool) {
-        let _ = app.emit_to(LABEL, "warning", Payload { text, can_postpone, announce: None });
-    }
-
-    pub fn hide(app: &AppHandle) {
-        if let Some(window) = app.get_webview_window(LABEL) {
-            let _ = window.hide();
+    pub fn show(app: &AppHandle, text: &str, _can_postpone: bool) {
+        let body = format!("{text}\n{}", crate::i18n::t("Click to move now or later"));
+        if let Err(e) = app.notification().builder().title("DeskShift").body(body).show() {
+            eprintln!("DeskShift: notification failed: {e}");
         }
     }
 
-    #[cfg(target_os = "macos")]
-    fn hide_title_bar(app: &AppHandle) {
-        use tauri_nspanel::objc2_app_kit::{NSWindowButton, NSWindowTitleVisibility};
-        use tauri_nspanel::ManagerExt;
-        let Ok(panel) = app.get_webview_panel(LABEL) else { return };
-        let window = panel.as_panel();
-        window.setTitlebarAppearsTransparent(true);
-        window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
-        for button in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
-            if let Some(button) = window.standardWindowButton(button) {
-                button.setHidden(true);
-            }
-        }
-    }
+    /// macOS and Windows cannot change or remove a shown notification; the panel shows the live countdown.
+    pub fn update(_app: &AppHandle, _text: &str, _can_postpone: bool) {}
 
-    #[cfg(target_os = "windows")]
-    fn hwnd(window: &tauri::WebviewWindow) -> Option<windows_sys::Win32::Foundation::HWND> {
-        window.hwnd().ok().map(|h| h.0 as _)
-    }
-
-    /// Clicks must not take the focus from the app the user is presenting or typing in.
-    #[cfg(target_os = "windows")]
-    fn no_activate(window: &tauri::WebviewWindow) {
-        use windows_sys::Win32::UI::WindowsAndMessaging::*;
-        let Some(hwnd) = hwnd(window) else { return };
-        // SAFETY: a valid window handle of this process.
-        unsafe {
-            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | (WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW) as isize);
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    fn show_without_focus(window: &tauri::WebviewWindow) {
-        use windows_sys::Win32::UI::WindowsAndMessaging::*;
-        let Some(hwnd) = hwnd(window) else { return };
-        // SAFETY: a valid window handle of this process.
-        unsafe {
-            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-    }
+    pub fn hide(_app: &AppHandle) {}
 }
 
 #[cfg(target_os = "linux")]

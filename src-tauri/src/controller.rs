@@ -68,6 +68,8 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>) {
     });
     let can_postpone = auto.can_postpone();
     drop(auto);
+    view.warning = warning_text.clone().filter(|_| view.countdown.is_some());
+    view.can_postpone = can_postpone;
 
     let before = std::mem::replace(&mut *state.view.lock().unwrap(), view.clone());
     match (before.countdown, view.countdown, warning_text) {

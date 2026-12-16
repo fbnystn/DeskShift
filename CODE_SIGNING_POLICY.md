@@ -2,7 +2,7 @@
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
 
-Status: the application to the SignPath Foundation is pending; until it is approved, Windows installers are unsigned.
+Status: signing through the SignPath Foundation is planned but not applied for yet; until it is approved, Windows installers are unsigned.
 
 This policy applies to the Windows installer (`DeskShift-…-Windows-x64.msi`) published under [Releases](https://github.com/fbnystn/DeskShift/releases). The macOS app is signed with the maintainer's own Apple Developer ID and notarized by Apple; the Linux package is not signed.
 

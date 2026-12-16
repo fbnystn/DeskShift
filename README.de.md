@@ -43,7 +43,7 @@ Einen Tag wie `v2.1.0` pushen. Der Workflow `.github/workflows/release.yml` baut
 App aus einem Terminal starten, um zu sehen, was die Verbindung zum Tisch tut, z. B. unter macOS `/Applications/DeskShift.app/Contents/MacOS/deskshift`. Die Einstellungen liegen in `settings.json` im Konfigurationsordner des Systems (`DeskShift`).
 
 ## Code signing policy
-Windows-Installer sollen kostenlos von SignPath signiert werden (Antrag läuft), siehe [Code signing policy](CODE_SIGNING_POLICY.md). Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Windows-Installer sind noch nicht signiert, eine kostenlose Signatur über SignPath ist geplant, siehe [Code signing policy](CODE_SIGNING_POLICY.md). Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## Danke
 Das Bluetooth-Protokoll stammt aus [newAM/idasen](https://github.com/newAM/idasen) (MIT).

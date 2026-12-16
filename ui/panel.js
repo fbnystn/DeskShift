@@ -10,8 +10,9 @@ function render(s) {
   $('offline').hidden = s.ready;
   $('status').textContent = s.status;
   $('controls').disabled = !s.ready;
-  $('sit-value').textContent = s.sitting ?? '–';
-  $('stand-value').textContent = s.standing ?? '–';
+  // Don't overwrite a height the user is typing.
+  if (document.activeElement !== $('sit-cm')) $('sit-cm').value = s.sitting_cm != null ? +s.sitting_cm.toFixed(1) : '';
+  if (document.activeElement !== $('stand-cm')) $('stand-cm').value = s.standing_cm != null ? +s.standing_cm.toFixed(1) : '';
   $('go-sit').disabled = !s.sitting;
   $('go-stand').disabled = !s.standing;
   $('auto').checked = s.auto;
@@ -72,6 +73,8 @@ async function start() {
   $('go-sit').onclick = () => invoke('move_to_preset', { which: 'sit' });
   $('go-stand').onclick = () => invoke('move_to_preset', { which: 'stand' });
   $('save-sit').onclick = () => invoke('save_preset', { which: 'sit' });
+  $('sit-cm').onchange = () => invoke('set_preset_cm', { which: 'sit', cm: Number($('sit-cm').value) });
+  $('stand-cm').onchange = () => invoke('set_preset_cm', { which: 'stand', cm: Number($('stand-cm').value) });
   $('save-stand').onclick = () => invoke('save_preset', { which: 'stand' });
   $('stop').onclick = () => invoke('stop');
   $('move-now').onclick = () => invoke('move_now');

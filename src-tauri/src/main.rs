@@ -47,6 +47,9 @@ struct UiState {
     ready: bool,
     sitting: Option<String>,
     standing: Option<String>,
+    /// Exact heights for the input fields, in centimetres.
+    sitting_cm: Option<f64>,
+    standing_cm: Option<f64>,
     auto: bool,
     sit_minutes: u32,
     stand_minutes: u32,
@@ -75,6 +78,8 @@ impl AppState {
             ready: desk.status == Status::Connected && desk.height.is_some(),
             sitting: s.sitting.map(logic::centimeters),
             standing: s.standing.map(logic::centimeters),
+            sitting_cm: s.sitting.map(|h| 62.0 + h as f64 / 100.0),
+            standing_cm: s.standing.map(|h| 62.0 + h as f64 / 100.0),
             auto: s.auto,
             sit_minutes: s.sit_minutes,
             stand_minutes: s.stand_minutes,
@@ -163,6 +168,15 @@ fn save_preset(which: String, app: AppHandle, state: State<AppState>) {
     publish(&app);
 }
 
+/// A sitting or standing height typed in by hand; out-of-range values are ignored and the panel shows the old one again.
+#[tauri::command]
+fn set_preset_cm(which: String, cm: f64, app: AppHandle, state: State<AppState>) {
+    if let Some(h) = logic::raw_from_cm(cm) {
+        state.change_settings(|s| if which == "sit" { s.sitting = Some(h) } else { s.standing = Some(h) });
+    }
+    publish(&app);
+}
+
 #[tauri::command]
 fn set_auto(enabled: bool, sit_minutes: u32, stand_minutes: u32, app: AppHandle, state: State<AppState>) {
     state.change_settings(|s| {
@@ -216,7 +230,7 @@ fn main() {
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_auto, move_now, postpone, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_preset_cm, set_auto, move_now, postpone, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus, and a held button must not keep the desk moving.

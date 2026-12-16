@@ -291,6 +291,9 @@ async fn serve(
 
     let mut moving: Option<Moving> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(100));
+    // The tick only runs during a move; without this it would fire every missed tick at once when the next move
+    // starts, and a burst of "no report yet" ends the move as stuck right away.
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let end = loop {
         tokio::select! {
             n = notifications.next() => match n {
@@ -310,6 +313,7 @@ async fn serve(
                     // The desk only accepts a target height after a stop.
                     write(&desk, &chars, COMMAND, &STOP).await;
                     moving = Some(Moving { target, check: Move::new(target), deadline: Instant::now() + MOVE_LIMIT });
+                    tick.reset();
                 }
                 Some(Command::Nudge { at, .. }) if !nudge_is_fresh(at.elapsed()) => {}
                 Some(Command::Nudge { up, .. }) => {
@@ -360,10 +364,12 @@ async fn stop(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>) {
 
 async fn write(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, uuid: Uuid, data: &[u8]) {
     let Some(c) = chars.get(&uuid) else { return };
-    let kind = if c.properties.contains(btleplug::api::CharPropFlags::WRITE) {
-        WriteType::WithResponse
-    } else {
+    // Waiting for each write's response holds back the desk's position reports on macOS,
+    // so the shown height lagged behind; write without response wherever the desk allows it.
+    let kind = if c.properties.contains(btleplug::api::CharPropFlags::WRITE_WITHOUT_RESPONSE) {
         WriteType::WithoutResponse
+    } else {
+        WriteType::WithResponse
     };
     if let Err(e) = desk.write(c, data, kind).await {
         eprintln!("DeskShift: write {uuid} failed: {e}");
@@ -388,3 +394,4 @@ mod tests {
         }
     }
 }
+

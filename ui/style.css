@@ -10,7 +10,8 @@ button:active:not(:disabled) { background: color-mix(in srgb, CanvasText 18%, Ca
 button:focus-visible, input:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
 .preset, .row { display: flex; gap: 6px; }
 .go { flex: 1; display: flex; justify-content: space-between; }
-.value { opacity: 0.65; }
+.cm { display: flex; align-items: center; gap: 4px; opacity: 0.85; }
+.cm input { width: 58px; font: inherit; text-align: right; }
 .hold { flex: 1; touch-action: none; }
 .stop { background: #c62828; border-color: #c62828; color: white; }
 .icon { min-width: 36px; }

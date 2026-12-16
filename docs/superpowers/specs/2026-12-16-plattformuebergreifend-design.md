@@ -17,12 +17,12 @@ DeskShift soll auf allen drei Rechnern laufen, an denen der Besitzer am IDÅSEN 
 ## Anti-Ziele (wäre ein Fehlschlag)
 - Der Tisch fährt, während niemand am Rechner ist, auch wenn die Anwesenheit nicht ermittelt werden kann.
 - Die Vorwarnung lässt sich mehr als einmal verschieben.
-- Die Vorwarnung ist beim Präsentieren auf Mac oder Windows unsichtbar oder stiehlt den Tastaturfokus.
+- Die Vorwarnung stiehlt den Tastaturfokus.
 - Auf dem Mac fehlt nach dem Umstieg etwas, das die Swift-App kann.
 - Ein Rechner hält die Verbindung, obwohl dort niemand arbeitet, und die anderen kommen nicht an den Tisch.
 
 ## Verhalten (übernommen aus der Swift-App, unverändert)
-- **Menü:** aktuelle Höhe in cm, Status bei fehlender Verbindung mit „Reconnect“, „Sit“ und „Stand“ (Klick fährt hin, Symbol daneben speichert die aktuelle Höhe), „Up“ und „Down“ zum Gedrückthalten, „Stop“, Schalter „Automatic switching“, Minuten für Sitzen (5–180, Schritt 5, Standard 45) und Stehen (5–120, Schritt 5, Standard 20), Hinweis falls Höhen fehlen, „Quit“.
+- **Menü:** aktuelle Höhe in cm, Status bei fehlender Verbindung mit „Reconnect“, „Sit“ und „Stand“ (Klick fährt hin, daneben ein Eingabefeld in cm von 62 bis 127 und ein Symbol, das die aktuelle Höhe speichert), „Up“ und „Down“ zum Gedrückthalten, „Stop“, Schalter „Automatic switching“, Minuten für Sitzen (5–180, Schritt 5, Standard 45) und Stehen (5–120, Schritt 5, Standard 20), Hinweis falls Höhen fehlen, „Quit“.
 - **Automatischer Wechsel:** Timer startet erst bei ≥ 20 cm Höhenänderung neu. Ziel ist die andere gespeicherte Position (nächste Höhe entscheidet). 60 s stille Vorwarnung mit „Move now“ und „Move later“. „Move later“ verschiebt einmal um 10 min, danach nur noch „Move now“. Fährt nur, wenn die letzte Eingabe < 3 min her ist. Abwesenheit oder eine Lücke > 10 s zwischen zwei Prüfungen (Ruhezustand, Verbindungsabbruch) setzt den Timer zurück. Ohne beide Höhen inaktiv.
 - **Sicherheit:** Ziele nur 62–127 cm (Rohwert 0–6500). Fahrt zur Zielhöhe: Zielwert alle 0,1 s senden, Abbruch wenn sich der Tisch > 5 mm vom bisher nächsten Punkt entfernt (Hindernis), Ende nach 3 Stillstands-Messungen am Ziel oder 20 fern vom Ziel, harte Grenze 30 s. Hoch/Runter: Befehl alle 0,4 s, solange gedrückt, Stopp beim Loslassen, beim Verlust des Zeigers und beim Schließen des Panels.
 - **Sprache:** Englisch und Deutsch nach Systemsprache, sonst Englisch. Texte wie in `de.lproj/Localizable.strings`.
@@ -34,7 +34,7 @@ DeskShift soll auf allen drei Rechnern laufen, an denen der Besitzer am IDÅSEN 
 - **Ist der Tisch belegt**, findet die App ihn nicht und zeigt weiter „Looking for desk …“. Mehr kann sie nicht unterscheiden.
 
 ## Bluetooth-Protokoll (wie Swift-App)
-UUID-Muster `99FAxxxx-338A-1024-8A49-009C0215F78A`. Suche über Dienst `0001`. Befehle an `0002`: hoch `47 00`, runter `46 00`, Stopp `FF 00`, Aufwecken `FE 00`. Höhe und Geschwindigkeit aus `0021` (4 Byte, little-endian, Höhe in 0,1 mm über 62 cm, Geschwindigkeit vorzeichenbehaftet), mit Benachrichtigungen. Zielhöhe an `0031` (2 Byte), Abbruch dort mit `01 80`. Vor einer Zielfahrt: Aufwecken, dann Stopp. Falls `0011` existiert, nach dem Verbinden `7F 86 00` und `7F 86 80 01…11` senden.
+UUID-Muster `99FAxxxx-338A-1024-8A49-009C0215F78A`. Suche über Dienst `0001`. Befehle an `0002`: hoch `47 00`, runter `46 00`, Stopp `FF 00`, Aufwecken `FE 00`. Höhe und Geschwindigkeit aus `0021` (4 Byte, little-endian, Höhe in 0,1 mm über 62 cm, Geschwindigkeit vorzeichenbehaftet), mit Benachrichtigungen. Zielhöhe an `0031` (2 Byte), Abbruch dort mit `01 80`. Vor einer Zielfahrt: Aufwecken, dann Stopp. Befehle ohne Bestätigung schreiben, wo der Tisch es erlaubt (am IDÅSEN getestet: `0002` und `0031` erlauben es). Mit Bestätigung staut die macOS-Anbindung die Höhenmeldungen, die Anzeige hinkt dann hinterher. Während einer Fahrt nicht aktiv lesen, denn `btleplug` vermischt auf macOS Lese-Antworten und Meldungen. Der Tisch meldet nur Änderungen, 0,3 s ohne Meldung heißt Stillstand. Falls `0011` existiert, nach dem Verbinden `7F 86 00` und `7F 86 80 01…11` senden.
 
 ## Varianten
 - **Rust + Tauri, eine Codebasis (gewählt):** behält alle Funktionen inklusive Gedrückthalten, Web-Oberfläche für Panel und Warnung, je System etwas eigener Code.
@@ -49,8 +49,7 @@ UUID-Muster `99FAxxxx-338A-1024-8A49-009C0215F78A`. Suche über Dienst `0001`. B
 - **Panel:** Ein Klick auf das Symbol öffnet ein kleines Fenster mit dem Menü neben dem Symbol. Es schließt sich, wenn es den Fokus verliert.
 - **Anwesenheit:** Mac über `CGEventSourceSecondsSinceLastEventType`, Windows über `GetLastInputInfo`, KDE über D-Bus `org.freedesktop.ScreenSaver.GetSessionIdleTime`. Ist sie nicht ermittelbar, ist der automatische Wechsel deaktiviert und das Menü sagt es.
 - **Vorwarnung:**
-  - **Mac:** schwebendes Fenster oben rechts, über Vollbild-Apps, ohne Fokus zu holen, erster Klick wirkt. Wie das heutige `NSPanel`, angepasst über die nativen Fenster-Eigenschaften.
-  - **Windows:** Fenster oben rechts, immer im Vordergrund, ohne Aktivierung (`WS_EX_NOACTIVATE`, `WS_EX_TOPMOST`).
+  - **Mac und Windows:** Systemmitteilung über `tauri-plugin-notification`. Vom Besitzer nach dem ersten Mac-Test so entschieden, statt eines eigenen Fensters. Ein Klick öffnet das Panel. Dort stehen während der Vorwarnung Countdown, „Move now“ und „Move later“. In Kauf genommen: macOS blendet Mitteilungen beim Teilen oder Spiegeln des Bildschirms standardmäßig aus. Abhilfe ist die Systemeinstellung „Mitteilungen bei Bildschirmspiegelung oder -freigabe erlauben“.
   - **KDE/Wayland:** Benachrichtigung über `org.freedesktop.Notifications` mit Dringlichkeit „kritisch“ und den Aktionen „Move now“/„Move later“. Der Countdown wird per `replaces_id` aktualisiert, höchstens alle 10 s.
 - **Kopplung:** Mac koppelt automatisch beim ersten Zugriff. Unter Windows und Linux wird der Tisch einmal über die Bluetooth-Einstellungen des Systems gekoppelt (README erklärt es).
 - **Releases:** Ein Tag `v2.*` baut per Matrix:
@@ -68,7 +67,7 @@ UUID-Muster `99FAxxxx-338A-1024-8A49-009C0215F78A`. Suche über Dienst `0001`. B
 3. Hoch und Runter halten an, auch beim Loslassen außerhalb des Knopfs.
 4. Sitzen/Stehen speichern und anfahren.
 5. Stopp während der Fahrt.
-6. Vorwarnung erscheint, auf Mac und Windows über einer Präsentation im Vollbild, ohne Fokusverlust.
+6. Vorwarnung erscheint als Mitteilung, ein Klick öffnet das Panel mit Countdown und beiden Knöpfen.
 7. „Move later“ wirkt einmal.
 8. Abwesenheit verhindert die Fahrt.
 9. Nach 5 min Leerlauf ist der Tisch für einen anderen Rechner frei.

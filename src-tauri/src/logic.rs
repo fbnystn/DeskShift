@@ -191,9 +191,25 @@ pub fn current_speed(last_speed: i16, since_report: std::time::Duration) -> i16 
     if since_report < std::time::Duration::from_millis(300) { last_speed } else { 0 }
 }
 
+/// A height typed in by the user in centimetres, as a raw desk value; `None` outside the desk's 62–127 cm.
+pub fn raw_from_cm(cm: f64) -> Option<u16> {
+    (62.0..=127.0).contains(&cm).then(|| ((cm - 62.0) * 100.0).round() as u16)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_heights() {
+        assert_eq!(raw_from_cm(62.0), Some(0));
+        assert_eq!(raw_from_cm(74.0), Some(1200));
+        assert_eq!(raw_from_cm(112.5), Some(5050));
+        assert_eq!(raw_from_cm(127.0), Some(6500));
+        assert_eq!(raw_from_cm(61.9), None);
+        assert_eq!(raw_from_cm(127.1), None);
+        assert_eq!(raw_from_cm(f64::NAN), None);
+    }
 
     #[test]
     fn silence_means_standing_still() {

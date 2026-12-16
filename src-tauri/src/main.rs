@@ -158,6 +158,16 @@ fn set_auto(enabled: bool, sit_minutes: u32, stand_minutes: u32, app: AppHandle,
 }
 
 #[tauri::command]
+fn move_now(state: State<AppState>) {
+    state.auto.lock().unwrap().move_now(controller::now());
+}
+
+#[tauri::command]
+fn postpone(state: State<AppState>) {
+    state.auto.lock().unwrap().postpone(controller::now());
+}
+
+#[tauri::command]
 fn quit(app: AppHandle, state: State<AppState>) {
     state.send(Command::Stop);
     app.exit(0);
@@ -181,10 +191,12 @@ fn toggle_panel(app: &AppHandle) {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_positioner::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_positioner::init());
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_nspanel::init());
+    builder
         .invoke_handler(tauri::generate_handler![
-            get_state, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_auto, quit
+            get_state, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, set_auto, move_now, postpone, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus, and a held button must not keep the desk moving.
@@ -239,6 +251,7 @@ fn main() {
                 })
                 .build(app)?;
 
+            warning::create(app.handle())?;
             controller::start(app.handle().clone());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

@@ -1,5 +1,5 @@
-# Builds DeskShift for a version tag (e.g. v1.1), signs it with the Developer ID,
-# has Apple notarize it and attaches it to a GitHub release.
+# Builds DeskShift for a version tag (e.g. v2.0.0) on macOS, Windows and Linux and attaches the packages to a
+# GitHub release. The macOS app is signed with the Developer ID and notarized; Windows and Linux are unsigned.
 name: Release
 
 on:
@@ -10,19 +10,33 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: macos-15
-    env:
-      VERSION: ${{ github.ref_name }}
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-15
+            bundles: app
+          - os: windows-latest
+            bundles: msi
+          - os: ubuntu-24.04
+            bundles: deb
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
-      - name: Version
-        run: |
-          plutil -replace CFBundleShortVersionString -string "${VERSION#v}" Info.plist
-          plutil -replace CFBundleVersion -string "${{ github.run_number }}" Info.plist
+      - name: Version from tag
+        run: node -e "const f='src-tauri/tauri.conf.json', c=require('./'+f); c.version=process.argv[1]; require('fs').writeFileSync(f, JSON.stringify(c, null, 2))" "${GITHUB_REF_NAME#v}"
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config
 
       - name: Import Developer ID certificate
+        if: runner.os == 'macOS'
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -42,31 +56,64 @@ jobs:
           # Sign by fingerprint so the certificate's name does not show up in the public log.
           identity="$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ {print $2; exit}')"
           test -n "$identity" || { echo "No Developer ID Application certificate in DEVELOPER_ID_P12"; exit 1; }
-          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
 
-      - name: Test and build
-        run: sh build.sh
-
-      - name: Notarize
+      - name: Notarization key
+        if: runner.os == 'macOS'
         env:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY_P8 }}
-          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
-          echo "$NOTARY_KEY" > "$RUNNER_TEMP/key.p8"
-          ditto -c -k --keepParent build/DeskShift.app "$RUNNER_TEMP/upload.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/upload.zip" --key "$RUNNER_TEMP/key.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
-          rm "$RUNNER_TEMP/key.p8"
-          xcrun stapler staple build/DeskShift.app
-          spctl --assess --type execute build/DeskShift.app
+          echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
 
-      - name: Release
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # On macOS Tauri signs with APPLE_SIGNING_IDENTITY (hardened runtime), notarizes with the API key and staples.
+      - name: Build
+        working-directory: src-tauri
+        env:
+          APPLE_API_KEY: ${{ secrets.NOTARY_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+
+      - name: Check and zip macOS app
+        if: runner.os == 'macOS'
+        run: |
+          app=src-tauri/target/release/bundle/macos/DeskShift.app
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+          ditto -c -k --keepParent "$app" "DeskShift-$GITHUB_REF_NAME-macOS.zip"
+
+      - name: Collect Windows and Linux packages
+        if: runner.os != 'macOS'
+        run: |
+          for f in src-tauri/target/release/bundle/msi/*.msi; do [ -e "$f" ] && cp "$f" "DeskShift-$GITHUB_REF_NAME-Windows-x64.msi"; done
+          for f in src-tauri/target/release/bundle/deb/*.deb; do [ -e "$f" ] && cp "$f" "DeskShift-$GITHUB_REF_NAME-Linux-amd64.deb"; done
+          ls DeskShift-*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ runner.os }}
+          if-no-files-found: error
+          path: DeskShift-*
+
+      - name: Clean up
+        if: always() && runner.os == 'macOS'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ditto -c -k --keepParent build/DeskShift.app "DeskShift-$VERSION.zip"
-          gh release create "$VERSION" "DeskShift-$VERSION.zip" --title "DeskShift $VERSION" --generate-notes
-
-      - name: Clean up keychain
-        if: always()
-        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          gh release create "$GITHUB_REF_NAME" DeskShift-* --repo "$GITHUB_REPOSITORY" \
+            --title "DeskShift $GITHUB_REF_NAME" --generate-notes

@@ -1,2 +1,43 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>DeskShift</title></head><body></body></html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>DeskShift</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <p id="height" class="height" aria-live="polite">–</p>
+    <div id="offline" hidden>
+      <p id="status" class="hint"></p>
+      <button id="reconnect" data-t="Reconnect"></button>
+    </div>
+    <fieldset id="controls">
+      <div class="preset">
+        <button id="go-sit" class="go"><span data-t="Sit"></span><span id="sit-value" class="value">–</span></button>
+        <button id="save-sit" class="icon" aria-label="">⤓</button>
+      </div>
+      <div class="preset">
+        <button id="go-stand" class="go"><span data-t="Stand"></span><span id="stand-value" class="value">–</span></button>
+        <button id="save-stand" class="icon" aria-label="">⤓</button>
+      </div>
+      <div class="row">
+        <button id="up" class="hold"><span aria-hidden="true">▲</span> <span data-t="Up"></span></button>
+        <button id="down" class="hold"><span aria-hidden="true">▼</span> <span data-t="Down"></span></button>
+      </div>
+      <button id="stop" class="stop"><span aria-hidden="true">■</span> <span data-t="Stop"></span></button>
+    </fieldset>
+    <hr>
+    <label class="switch"><input type="checkbox" id="auto"> <span data-t="Automatic switching"></span></label>
+    <div id="auto-settings">
+      <label class="minutes"><span id="sit-label"></span><input type="number" id="sit-minutes" min="5" max="180" step="5"></label>
+      <label class="minutes"><span id="stand-label"></span><input type="number" id="stand-minutes" min="5" max="120" step="5"></label>
+      <p id="missing" class="hint" data-t="Save a sitting and a standing height first" hidden></p>
+      <p id="notice" class="hint" hidden></p>
+    </div>
+    <hr>
+    <button id="quit" class="plain" data-t="Quit"></button>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

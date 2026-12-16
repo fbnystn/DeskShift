@@ -148,9 +148,42 @@ pub fn keep_connection(idle: Option<f64>, moving: bool) -> bool {
     moving || idle.map_or(true, |i| i < RELEASE_AFTER)
 }
 
+/// Menu bar and tooltip text: the countdown while a warning runs, else the height.
+pub fn tray_text(height: Option<u16>, countdown: Option<u32>) -> String {
+    match (countdown, height) {
+        (Some(s), _) => format!("↕ {}:{:02}", s / 60, s % 60),
+        (None, Some(h)) => format!("↕ {}", centimeters(h)),
+        (None, None) => "↕ –".into(),
+    }
+}
+
+/// A target a little above or below the current height, kept within the desk's range.
+pub fn shifted(height: u16, delta: i32) -> u16 {
+    (height as i32 + delta).clamp(0, HEIGHT_MAX as i32) as u16
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_text_shows_height() {
+        assert_eq!(tray_text(Some(1200), None), "↕ 74 cm");
+        assert_eq!(tray_text(None, None), "↕ –");
+    }
+
+    #[test]
+    fn tray_text_shows_countdown() {
+        assert_eq!(tray_text(Some(1200), Some(59)), "↕ 0:59");
+        assert_eq!(tray_text(None, Some(60)), "↕ 1:00");
+    }
+
+    #[test]
+    fn shifted_within_range() {
+        assert_eq!(shifted(1200, 100), 1300);
+        assert_eq!(shifted(50, -100), 0);
+        assert_eq!(shifted(6450, 100), 6500);
+    }
 
     #[test]
     fn centimeters_range() {

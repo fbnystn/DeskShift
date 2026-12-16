@@ -1,0 +1,82 @@
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const $ = (id) => document.getElementById(id);
+
+let strings = {};
+const t = (key, vars = {}) => (strings[key] || key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+
+function render(s) {
+  $('height').textContent = s.countdown != null ? `${s.height ?? '–'} · ${Math.floor(s.countdown / 60)}:${String(s.countdown % 60).padStart(2, '0')}` : (s.height ?? '–');
+  $('offline').hidden = s.ready;
+  $('status').textContent = s.status;
+  $('controls').disabled = !s.ready;
+  $('sit-value').textContent = s.sitting ?? '–';
+  $('stand-value').textContent = s.standing ?? '–';
+  $('go-sit').disabled = !s.sitting;
+  $('go-stand').disabled = !s.standing;
+  $('auto').checked = s.auto;
+  $('auto-settings').hidden = !s.auto;
+  // Don't overwrite a number the user is typing.
+  if (document.activeElement !== $('sit-minutes')) $('sit-minutes').value = s.sit_minutes;
+  if (document.activeElement !== $('stand-minutes')) $('stand-minutes').value = s.stand_minutes;
+  $('sit-label').textContent = t('Sitting: {n} min', { n: '' }).replace(/\s*min$/, '').trim();
+  $('stand-label').textContent = t('Standing: {n} min', { n: '' }).replace(/\s*min$/, '').trim();
+  $('missing').hidden = !!(s.sitting && s.standing);
+  $('notice').hidden = !s.notice;
+  $('notice').textContent = s.notice ?? '';
+}
+
+function saveAuto() {
+  invoke('set_auto', {
+    enabled: $('auto').checked,
+    sitMinutes: Number($('sit-minutes').value) || 45,
+    standMinutes: Number($('stand-minutes').value) || 20,
+  });
+}
+
+/** Up and Down move only while held: the desk halts about a second after the last nudge. */
+function holdButton(button, up) {
+  let timer = null;
+  const end = () => {
+    if (timer === null) return;
+    clearInterval(timer);
+    timer = null;
+    invoke('stop');
+  };
+  button.addEventListener('pointerdown', (e) => {
+    if (button.disabled) return;
+    button.setPointerCapture(e.pointerId);
+    invoke('nudge', { up });
+    timer = setInterval(() => invoke('nudge', { up }), 300);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(ev, end);
+  window.addEventListener('blur', end);
+  // Keyboard and screen reader activation cannot hold, so it moves 1 cm.
+  button.addEventListener('click', (e) => { if (e.detail === 0) invoke('move_by', { delta: up ? 100 : -100 }); });
+}
+
+async function start() {
+  strings = await invoke('strings');
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+  $('save-sit').ariaLabel = $('save-sit').title = t('Save current height as {name}', { name: t('Sit') });
+  $('save-stand').ariaLabel = $('save-stand').title = t('Save current height as {name}', { name: t('Stand') });
+  $('up').title = $('down').title = t('Press and hold');
+
+  $('reconnect').onclick = () => invoke('reconnect');
+  $('go-sit').onclick = () => invoke('move_to_preset', { which: 'sit' });
+  $('go-stand').onclick = () => invoke('move_to_preset', { which: 'stand' });
+  $('save-sit').onclick = () => invoke('save_preset', { which: 'sit' });
+  $('save-stand').onclick = () => invoke('save_preset', { which: 'stand' });
+  $('stop').onclick = () => invoke('stop');
+  $('quit').onclick = () => invoke('quit');
+  $('auto').onchange = saveAuto;
+  $('sit-minutes').onchange = saveAuto;
+  $('stand-minutes').onchange = saveAuto;
+  holdButton($('up'), true);
+  holdButton($('down'), false);
+
+  render(await invoke('get_state'));
+  await listen('state', (e) => render(e.payload));
+}
+
+start();

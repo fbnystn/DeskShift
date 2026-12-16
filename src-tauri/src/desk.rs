@@ -241,7 +241,7 @@ async fn serve(
         write(&desk, &chars, DPG, &wake).await;
     }
     let mut speed = 0i16;
-    let mut sample = |data: &[u8], speed: &mut i16| {
+    let sample = |data: &[u8], speed: &mut i16| {
         if let Some((height, v)) = parse_sample(data) {
             *speed = v;
             state.send_modify(|s| {

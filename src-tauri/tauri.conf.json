@@ -6,6 +6,7 @@
   "build": { "frontendDist": "../ui" },
   "app": {
     "windows": [],
+    "withGlobalTauri": true,
     "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'" }
   },
   "bundle": {

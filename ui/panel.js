@@ -30,6 +30,10 @@ function render(s) {
   $('warning-text').textContent = s.warning ?? '';
   $('move-later').hidden = !s.can_postpone;
   $('no-later').hidden = s.can_postpone;
+  fit();
+}
+
+function fit() {
   invoke('fit_panel', { height: document.querySelector('main').offsetHeight });
 }
 
@@ -101,6 +105,9 @@ async function start() {
   holdButton($('down'), false);
 
   render(await invoke('get_state'));
+  // The content can change height without a new state, e.g. on Linux, where a hidden window gets its real width
+  // and so its line breaks only once it is shown.
+  new ResizeObserver(fit).observe(document.querySelector('main'));
   await listen('state', (e) => render(e.payload));
 }
 

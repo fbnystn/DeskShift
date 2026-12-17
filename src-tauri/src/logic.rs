@@ -61,6 +61,8 @@ pub struct AutoSwitch {
     since: f64,
     last_tick: f64,
     postponed_until: Option<f64>,
+    /// Whether the last update counted towards a switch (someone here, both heights saved, no restart).
+    counting: bool,
 }
 
 impl Default for AutoSwitch {
@@ -76,6 +78,7 @@ impl Default for AutoSwitch {
             since: f64::NEG_INFINITY,
             last_tick: f64::NEG_INFINITY,
             postponed_until: None,
+            counting: false,
         }
     }
 }
@@ -89,13 +92,12 @@ impl AutoSwitch {
         let steady = self.anchor.is_some_and(|a| height.abs_diff(a) < BIG_CHANGE);
         // A gap means the computer slept or the desk was disconnected.
         let target = self.target_for(height).filter(|_| present && steady && now - last_tick < 10.0);
+        self.counting = target.is_some();
         let Some(target) = target else {
             self.restart(now, height);
             return None;
         };
-        let wait = if Some(target) == self.standing { self.sit_secs } else { self.stand_secs };
-        let warn_at = self.postponed_until.unwrap_or(self.since + wait - WARNING);
-        if now < warn_at {
+        if now < self.warn_at(target) {
             return None;
         }
         let ends = *self.warning_ends.get_or_insert(now + WARNING);
@@ -103,7 +105,25 @@ impl AutoSwitch {
             return None;
         }
         self.restart(now, height);
+        // The timer for the new position starts once the desk got there.
+        self.counting = false;
         Some(target)
+    }
+
+    /// When and to which height the desk will move next if nothing changes; `None` while a warning runs or when
+    /// the last update did not count (nobody here, idle time unknown, heights missing, just restarted).
+    pub fn next_switch(&self, height: u16) -> Option<(f64, u16)> {
+        let steady = self.anchor.is_some_and(|a| height.abs_diff(a) < BIG_CHANGE);
+        if !self.counting || !steady || self.warning_ends.is_some() {
+            return None;
+        }
+        let target = self.target_for(height)?;
+        Some((self.warn_at(target) + WARNING, target))
+    }
+
+    fn warn_at(&self, target: u16) -> f64 {
+        let wait = if Some(target) == self.standing { self.sit_secs } else { self.stand_secs };
+        self.postponed_until.unwrap_or(self.since + wait - WARNING)
     }
 
     pub fn postpone(&mut self, now: f64) {
@@ -498,6 +518,69 @@ mod tests {
         let a = auto();
         assert_eq!(a.target_for(1300), Some(5000));
         assert_eq!(a.target_for(4800), Some(1200));
+    }
+
+    #[test]
+    fn next_switch_unknown_before_the_first_update() {
+        assert_eq!(auto().next_switch(1200), None);
+    }
+
+    #[test]
+    fn next_switch_after_a_restart() {
+        let mut a = auto();
+        run(&mut a, 0..=100, 1200, HERE);
+        assert_eq!(a.next_switch(1200), Some((2700.0, 5000)), "sitting: 45 min");
+        run(&mut a, 101..=200, 5000, HERE);
+        assert_eq!(a.next_switch(5000), Some((101.0 + 1200.0, 1200)), "standing: 20 min from the big change");
+        assert_eq!(run(&mut a, 201..=2000, 5000, HERE), Some((1301, 1200)), "update agrees");
+    }
+
+    #[test]
+    fn next_switch_after_move_later() {
+        let mut a = auto();
+        run(&mut a, 0..=2650, 1200, HERE);
+        a.postpone(2650.0);
+        assert_eq!(a.next_switch(1200), Some((3310.0, 5000)));
+    }
+
+    #[test]
+    fn next_switch_hidden_while_a_warning_runs() {
+        let mut a = auto();
+        run(&mut a, 0..=2640, 1200, HERE);
+        assert_eq!(a.next_switch(1200), None);
+    }
+
+    #[test]
+    fn next_switch_without_presets() {
+        let mut a = auto();
+        a.standing = None;
+        run(&mut a, 0..=100, 1200, HERE);
+        assert_eq!(a.next_switch(1200), None);
+    }
+
+    #[test]
+    fn next_switch_unknown_while_away_or_idle_unknown() {
+        let mut a = auto();
+        run(&mut a, 0..=100, 1200, Some(200.0));
+        assert_eq!(a.next_switch(1200), None, "away");
+        run(&mut a, 101..=200, 1200, None);
+        assert_eq!(a.next_switch(1200), None, "idle unknown");
+        run(&mut a, 201..=202, 1200, HERE);
+        assert_eq!(a.next_switch(1200), Some((200.0 + 2700.0, 5000)), "back");
+    }
+
+    #[test]
+    fn next_switch_unknown_after_a_big_change_until_the_next_update() {
+        let mut a = auto();
+        run(&mut a, 0..=100, 1200, HERE);
+        assert_eq!(a.next_switch(3300), None);
+    }
+
+    #[test]
+    fn next_switch_unknown_right_after_the_move() {
+        let mut a = auto();
+        run(&mut a, 0..=2700, 1200, HERE);
+        assert_eq!(a.next_switch(1200), None);
     }
 
     #[test] fn keep_connection_active() { assert!(keep_connection(Some(10.0), false)); }

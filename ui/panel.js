@@ -3,9 +3,11 @@ const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
 let strings = {};
+let last = null;
 const t = (key, vars = {}) => (strings[key] || key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 
 function render(s) {
+  last = s;
   $('height').textContent = s.countdown != null ? `${s.height ?? '–'} · ${Math.floor(s.countdown / 60)}:${String(s.countdown % 60).padStart(2, '0')}` : (s.height ?? '–');
   $('offline').hidden = s.ready;
   $('forget').hidden = !s.paired;
@@ -30,6 +32,12 @@ function render(s) {
   $('warning-text').textContent = s.warning ?? '';
   $('move-later').hidden = !s.can_postpone;
   $('no-later').hidden = s.can_postpone;
+  $('next').hidden = s.next_at == null;
+  if (s.next_at != null) {
+    const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(s.next_at * 1000);
+    const minutes = Math.max(0, Math.ceil((s.next_at * 1000 - Date.now()) / 60000));
+    $('next').textContent = t('Next switch: {target} at {time} (in {minutes} min)', { target: s.next_target, time, minutes });
+  }
   fit();
 }
 
@@ -127,6 +135,8 @@ async function start() {
   // and so its line breaks only once it is shown.
   new ResizeObserver(fit).observe(document.querySelector('main'));
   await listen('state', (e) => render(e.payload));
+  // The state changes rarely while the timer runs, so the minutes left are counted down here.
+  setInterval(() => { if (last) render(last); }, 60000);
 }
 
 start();

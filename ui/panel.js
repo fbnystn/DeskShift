@@ -60,6 +60,8 @@ function render(s) {
   $('warning-text').textContent = s.warning ?? '';
   $('move-later').hidden = !s.can_postpone;
   $('no-later').hidden = s.can_postpone;
+  $('update').hidden = !s.update;
+  $('update').textContent = s.update ? t('Download version {version}', { version: s.update }) : '';
   $('next').hidden = s.next_at == null;
   if (s.next_at != null) {
     const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(s.next_at * 1000);
@@ -141,6 +143,7 @@ async function start() {
   $('stop').onclick = () => invoke('stop');
   $('move-now').onclick = () => invoke('move_now');
   $('move-later').onclick = () => invoke('postpone');
+  $('update').onclick = () => invoke('open_releases');
   $('quit').onclick = () => invoke('quit');
   // Forgetting needs the button on the desk to undo, so it asks once more.
   let confirmTimer = null;

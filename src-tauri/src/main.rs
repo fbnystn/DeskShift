@@ -7,6 +7,7 @@ mod i18n;
 mod idle;
 mod logic;
 mod settings;
+mod update;
 mod warning;
 
 use desk::{Command, DeskState, Status};
@@ -29,6 +30,8 @@ pub struct AppState {
     /// What the automatic switch shows; written by the controller.
     view: Mutex<View>,
     auto: Mutex<logic::AutoSwitch>,
+    /// A newer released version, e.g. "2.2.0", once GitHub has been asked.
+    update: Mutex<Option<String>>,
 }
 
 #[derive(Default, Clone, PartialEq)]
@@ -65,6 +68,7 @@ struct UiState {
     next_target: Option<String>,
     /// Seconds since 1970, formatted by the panel in the system's locale.
     next_at: Option<f64>,
+    update: Option<String>,
 }
 
 impl AppState {
@@ -104,6 +108,7 @@ impl AppState {
             can_postpone: view.can_postpone,
             next_target: view.next_switch.map(|(name, _)| i18n::t(name).into()),
             next_at: view.next_switch.map(|(_, at)| at),
+            update: self.update.lock().unwrap().clone(),
         }
     }
 
@@ -229,6 +234,11 @@ fn postpone(state: State<AppState>) {
 }
 
 #[tauri::command]
+fn open_releases() {
+    update::open_releases();
+}
+
+#[tauri::command]
 fn quit(app: AppHandle, state: State<AppState>) {
     state.send(Command::Stop);
     app.exit(0);
@@ -324,7 +334,7 @@ fn main() {
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, move_now, postpone, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, move_now, postpone, open_releases, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus, and a held button must not keep the desk moving.
@@ -352,6 +362,7 @@ fn main() {
                 settings_path,
                 view: Mutex::new(View::default()),
                 auto: Mutex::new(logic::AutoSwitch::default()),
+                update: Mutex::new(None),
             });
 
             WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html".into()))
@@ -387,6 +398,7 @@ fn main() {
 
             warning::create(app.handle())?;
             controller::start(app.handle().clone());
+            update::start(app.handle().clone());
             let handle = app.handle().clone();
             let mut known = handle.state::<AppState>().settings.lock().unwrap().desk_id.clone();
             tauri::async_runtime::spawn(async move {

@@ -26,6 +26,7 @@ Ein Klick auf das Symbol in Tray oder Menüleiste öffnet das Panel.
 - **Positionen:** „Sitzen“ oder „Stehen“ anklicken, um dorthin zu fahren. Daneben eine Höhe in cm eintippen oder mit dem Symbol die aktuelle Höhe speichern. „Hoch“ und „Runter“ gedrückt halten.
 - **Automatischer Wechsel:** Ändert sich die Höhe 45 min (Sitzen) bzw. 20 min (Stehen) um weniger als 20 cm, fährt der Tisch auf die andere Position. 60 s vorher erscheint eine Mitteilung. Ein Klick darauf öffnet das Panel mit „Jetzt fahren“ und „Später verstellen“ (10 min, einmal). Der Tisch fährt nur, wenn Tastatur oder Maus in den letzten 3 min benutzt wurden; die Zeit läuft währenddessen weiter, ein Call ohne Tippen setzt sie also nicht zurück. Unter KDE hat die Mitteilung beide Knöpfe direkt.
 - **Hinweis für Präsentationen:** macOS blendet Mitteilungen beim Teilen oder Spiegeln des Bildschirms aus. Um die Vorwarnung trotzdem zu sehen, in den Systemeinstellungen unter „Mitteilungen“ „Mitteilungen bei Bildschirmspiegelung oder -freigabe erlauben“ einschalten.
+- **Updates:** Einmal am Tag fragt DeskShift bei GitHub nach der neuesten Version (dabei werden keine Daten über dich oder den Tisch gesendet). Gibt es eine neuere, zeigt das Panel einen Knopf, der die Download-Seite öffnet. Installiert wird nichts automatisch.
 
 ## Sicherheit
 Ziele nur 62–127 cm. Weicht der Tisch vor einem Hindernis zurück, bricht die Fahrt ab. Ohne laufende Befehle hält er von selbst. Trotzdem gilt: Fahrweg freihalten, Nutzung auf eigene Gefahr.

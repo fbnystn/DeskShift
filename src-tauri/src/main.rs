@@ -38,6 +38,8 @@ pub struct View {
     /// The warning text while an automatic move is coming.
     pub warning: Option<String>,
     pub can_postpone: bool,
+    /// The next automatic move outside a warning: "Stand" or "Sit", and when, in wall-clock seconds.
+    pub next_switch: Option<(&'static str, f64)>,
 }
 
 /// Everything the panel shows, already as text in the user's language.
@@ -60,6 +62,9 @@ struct UiState {
     countdown: Option<u32>,
     warning: Option<String>,
     can_postpone: bool,
+    next_target: Option<String>,
+    /// Seconds since 1970, formatted by the panel in the system's locale.
+    next_at: Option<f64>,
 }
 
 impl AppState {
@@ -97,6 +102,8 @@ impl AppState {
             countdown: view.countdown,
             warning: view.warning,
             can_postpone: view.can_postpone,
+            next_target: view.next_switch.map(|(name, _)| i18n::t(name).into()),
+            next_at: view.next_switch.map(|(_, at)| at),
         }
     }
 

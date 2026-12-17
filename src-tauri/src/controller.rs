@@ -67,6 +67,9 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>) {
             .replace("{seconds}", &view.countdown.unwrap_or(0).to_string())
     });
     let can_postpone = auto.can_postpone();
+    view.next_switch = desk.height.and_then(|h| auto.next_switch(h)).map(|(at, target)| {
+        (if Some(target) == auto.standing { "Stand" } else { "Sit" }, at)
+    });
     drop(auto);
     view.warning = warning_text.clone().filter(|_| view.countdown.is_some());
     view.can_postpone = can_postpone;

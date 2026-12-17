@@ -23,6 +23,7 @@ const STRINGS: &[(&str, &str)] = &[
     ("Open DeskShift", "DeskShift öffnen"),
     ("Save current height as {name}", "Aktuelle Höhe als {name} speichern"),
     ("Press and hold", "Gedrückt halten"),
+    ("{name} height in cm", "Höhe für {name} in cm"),
     ("The desk will move to {target} shortly", "Der Tisch fährt gleich auf {target}"),
     ("Desk moves to {target} in {seconds} s", "In {seconds} s fährt der Tisch auf {target}"),
     ("Move now", "Jetzt fahren"),

@@ -6,8 +6,36 @@ let strings = {};
 let last = null;
 const t = (key, vars = {}) => (strings[key] || key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 
+/** Says `text` once through the panel's single live region. */
+function announce(text) {
+  $('announce').textContent = '';
+  // A fresh node change makes screen readers repeat the same text, e.g. a second "Saved".
+  requestAnimationFrame(() => { $('announce').textContent = text; });
+}
+
+/** Places a gauge mark at `cm` between the desk's lowest (62 cm) and highest (127 cm) position. */
+function place(mark, cm) {
+  mark.hidden = cm == null || Number.isNaN(cm);
+  if (!mark.hidden) mark.style.left = `${Math.min(100, Math.max(0, (cm - 62) / 65 * 100))}%`;
+}
+
+let heightTimer = null;
 function render(s) {
+  const before = last;
   last = s;
+  if (before) {
+    if (s.warning && !before.warning) announce(s.warning);
+    if (s.ready !== before.ready) announce(s.ready ? t('Connected') : s.status);
+    // The height is spoken once the desk has rested for a moment, not on every centimetre of a move.
+    if (s.height !== before.height && s.ready && s.countdown == null) {
+      clearTimeout(heightTimer);
+      heightTimer = setTimeout(() => announce(s.height), 1500);
+    }
+  }
+  $('gauge').hidden = s.height == null;
+  place($('mark-now'), parseFloat(s.height));
+  place($('mark-sit'), s.sitting_cm);
+  place($('mark-stand'), s.standing_cm);
   $('height').textContent = s.countdown != null ? `${s.height ?? '–'} · ${Math.floor(s.countdown / 60)}:${String(s.countdown % 60).padStart(2, '0')}` : (s.height ?? '–');
   $('offline').hidden = s.ready;
   $('forget').hidden = !s.paired;
@@ -57,6 +85,7 @@ async function saveAuto(edited) {
     saved.hidden = false;
     clearTimeout(saved.timer);
     saved.timer = setTimeout(() => { saved.hidden = true; }, 2000);
+    announce(t('Saved').replace(' ✓', ''));
   }
 }
 
@@ -99,6 +128,8 @@ async function start() {
   $('save-sit').ariaLabel = $('save-sit').title = t('Save current height as {name}', { name: t('Sit') });
   $('save-stand').ariaLabel = $('save-stand').title = t('Save current height as {name}', { name: t('Stand') });
   $('up').title = $('down').title = t('Press and hold');
+  $('sit-cm').ariaLabel = t('{name} height in cm', { name: t('Sit') });
+  $('stand-cm').ariaLabel = t('{name} height in cm', { name: t('Stand') });
 
   $('reconnect').onclick = () => invoke('reconnect');
   $('go-sit').onclick = () => invoke('move_to_preset', { which: 'sit' });

@@ -58,6 +58,8 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>) {
                 view.notice = Some("Automatic switching needs idle detection, which is not available here");
             }
         }
+        // Released while nobody is here, or reconnecting: the timer goes on; a big height change restarts it later.
+        None if settings.auto => auto.hold(now),
         None => *auto = AutoSwitch::default(),
     }
     view.countdown = auto.warning_ends().map(|ends| logic::seconds_left(ends, now));

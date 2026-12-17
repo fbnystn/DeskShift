@@ -86,17 +86,22 @@ impl Default for AutoSwitch {
 impl AutoSwitch {
     /// Call about once a second. Returns the height to move to once the warning has run out.
     /// `idle` is the time since the last keyboard or mouse input; `None` if unknown, which never moves.
+    /// While nobody is here the timer keeps running but nothing moves: someone in a call may not touch the mouse.
     pub fn update(&mut self, now: f64, height: u16, idle: Option<f64>) -> Option<u16> {
         let last_tick = std::mem::replace(&mut self.last_tick, now);
-        let present = idle.is_some_and(|i| i < AWAY);
         let steady = self.anchor.is_some_and(|a| height.abs_diff(a) < BIG_CHANGE);
-        // A gap means the computer slept or the desk was disconnected.
-        let target = self.target_for(height).filter(|_| present && steady && now - last_tick < 10.0);
-        self.counting = target.is_some();
+        // A gap means the computer slept.
+        let target = self.target_for(height).filter(|_| idle.is_some() && steady && now - last_tick < 10.0);
+        let present = idle.is_some_and(|i| i < AWAY);
+        self.counting = target.is_some() && present;
         let Some(target) = target else {
             self.restart(now, height);
             return None;
         };
+        if !present {
+            self.warning_ends = None;
+            return None;
+        }
         if now < self.warn_at(target) {
             return None;
         }
@@ -124,6 +129,14 @@ impl AutoSwitch {
     fn warn_at(&self, target: u16) -> f64 {
         let wait = if Some(target) == self.standing { self.sit_secs } else { self.stand_secs };
         self.postponed_until.unwrap_or(self.since + wait - WARNING)
+    }
+
+    /// Call instead of `update` while the desk's height is unknown (released while nobody is here, reconnecting):
+    /// keeps the timer, moves nothing.
+    pub fn hold(&mut self, now: f64) {
+        self.last_tick = now;
+        self.counting = false;
+        self.warning_ends = None;
     }
 
     pub fn postpone(&mut self, now: f64) {
@@ -458,12 +471,42 @@ mod tests {
         assert_eq!(run(&mut a, 1001..=4000, 3300, HERE), Some((2201, 1200)));
     }
 
+    const AWAY_IDLE: Option<f64> = Some(200.0);
+
     #[test]
-    fn away_restarts() {
+    fn away_keeps_the_timer() {
         let mut a = auto();
         run(&mut a, 0..=999, 1200, HERE);
-        assert_eq!(run(&mut a, 1000..=1000, 1200, Some(200.0)), None);
-        assert_eq!(run(&mut a, 1001..=5000, 1200, HERE).map(|r| r.0), Some(3700));
+        assert_eq!(run(&mut a, 1000..=1500, 1200, AWAY_IDLE), None);
+        assert_eq!(run(&mut a, 1501..=5000, 1200, HERE).map(|r| r.0), Some(2700), "a call without typing does not restart");
+    }
+
+    #[test]
+    fn away_holds_the_move_until_back() {
+        let mut a = auto();
+        run(&mut a, 0..=999, 1200, HERE);
+        assert_eq!(run(&mut a, 1000..=4000, 1200, AWAY_IDLE), None, "never moves while away");
+        assert_eq!(a.warning_ends(), None, "no warning while away");
+        assert_eq!(run(&mut a, 4001..=5000, 1200, HERE), Some((4061, 5000)), "full warning once back");
+    }
+
+    #[test]
+    fn away_during_a_warning_stops_it() {
+        let mut a = auto();
+        run(&mut a, 0..=2650, 1200, HERE);
+        assert!(a.warning_ends().is_some());
+        assert_eq!(run(&mut a, 2651..=2800, 1200, AWAY_IDLE), None);
+        assert_eq!(a.warning_ends(), None);
+        assert_eq!(run(&mut a, 2801..=3000, 1200, HERE), Some((2861, 5000)));
+    }
+
+    #[test]
+    fn released_desk_keeps_the_timer() {
+        let mut a = auto();
+        run(&mut a, 0..=1000, 1200, HERE);
+        (1001..=2000).for_each(|s| a.hold(s as f64));
+        assert_eq!(a.warning_ends(), None);
+        assert_eq!(run(&mut a, 2001..=5000, 1200, HERE).map(|r| r.0), Some(2700));
     }
 
     #[test]
@@ -561,7 +604,7 @@ mod tests {
     #[test]
     fn next_switch_unknown_while_away_or_idle_unknown() {
         let mut a = auto();
-        run(&mut a, 0..=100, 1200, Some(200.0));
+        run(&mut a, 0..=100, 1200, AWAY_IDLE);
         assert_eq!(a.next_switch(1200), None, "away");
         run(&mut a, 101..=200, 1200, None);
         assert_eq!(a.next_switch(1200), None, "idle unknown");

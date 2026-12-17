@@ -7,8 +7,18 @@
 </head>
 <body>
   <main>
-    <p id="height" class="height" aria-live="polite">–</p>
-    <section id="warning" class="warning" hidden>
+    <div class="readout">
+      <p id="height" class="height">–</p>
+      <!-- Where the desk stands between its lowest and highest position; the number above says the same for screen readers. -->
+      <div id="gauge" class="gauge" aria-hidden="true" hidden>
+        <span id="mark-sit" class="mark sit"></span>
+        <span id="mark-stand" class="mark stand"></span>
+        <span id="mark-now" class="mark now"></span>
+      </div>
+    </div>
+    <!-- The one place that speaks: warnings, connection changes, saved values, and the height once the desk rests. -->
+    <p id="announce" class="sr-only" role="status"></p>
+    <section id="warning" class="warning" aria-labelledby="warning-text" hidden>
       <p id="warning-text"></p>
       <div class="row">
         <button id="move-now" data-t="Move now"></button>
@@ -16,7 +26,7 @@
         <span id="no-later" class="hint" data-t="Can’t postpone again" hidden></span>
       </div>
     </section>
-    <div id="offline" hidden>
+    <div id="offline" class="offline" hidden>
       <p id="status" class="hint"></p>
       <button id="reconnect" data-t="Reconnect"></button>
     </div>
@@ -24,13 +34,13 @@
       <!-- Standing above sitting, like the desk itself. -->
       <div class="preset">
         <button id="go-stand" class="go"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7v7M12 14l-3 7M12 14l3 7M8 10h8"/></svg><span data-t="Stand"></span></button>
-        <label class="cm"><input type="number" id="stand-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
-        <button id="save-stand" class="icon" aria-label="">⤓</button>
+        <label class="cm"><input type="number" id="stand-cm" min="62" max="127" step="0.5" placeholder="–"><span aria-hidden="true">cm</span></label>
+        <button id="save-stand" class="icon" aria-label=""><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
       </div>
       <div class="preset">
         <button id="go-sit" class="go"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6v7M10 9l4 3M6 9v11M6 15h10"/></svg><span data-t="Sit"></span></button>
-        <label class="cm"><input type="number" id="sit-cm" min="62" max="127" step="0.5" placeholder="–"> cm</label>
-        <button id="save-sit" class="icon" aria-label="">⤓</button>
+        <label class="cm"><input type="number" id="sit-cm" min="62" max="127" step="0.5" placeholder="–"><span aria-hidden="true">cm</span></label>
+        <button id="save-sit" class="icon" aria-label=""><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
       </div>
       <div class="row">
         <button id="up" class="hold"><span aria-hidden="true">▲</span> <span data-t="Up"></span></button>
@@ -39,16 +49,16 @@
       <button id="stop" class="stop"><span aria-hidden="true">■</span> <span data-t="Stop"></span></button>
     </fieldset>
     <hr>
-    <label class="switch"><input type="checkbox" id="auto"> <span data-t="Automatic switching"></span></label>
-    <div id="auto-settings">
-      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7v7M12 14l-3 7M12 14l3 7M8 10h8"/></svg><span id="stand-label"></span><span class="saved" id="stand-minutes-saved" data-t="Saved" hidden></span></span><input type="number" id="stand-minutes" min="5" max="120" step="5"></label>
-      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6v7M10 9l4 3M6 9v11M6 15h10"/></svg><span id="sit-label"></span><span class="saved" id="sit-minutes-saved" data-t="Saved" hidden></span></span><input type="number" id="sit-minutes" min="5" max="180" step="5"></label>
+    <label class="switch"><span data-t="Automatic switching"></span><input type="checkbox" role="switch" id="auto"></label>
+    <div id="auto-settings" class="auto-settings">
+      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7v7M12 14l-3 7M12 14l3 7M8 10h8"/></svg><span id="stand-label"></span><span class="saved" id="stand-minutes-saved" data-t="Saved" aria-hidden="true" hidden></span></span><input type="number" id="stand-minutes" min="5" max="120" step="5"><span class="unit">min</span></label>
+      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6v7M10 9l4 3M6 9v11M6 15h10"/></svg><span id="sit-label"></span><span class="saved" id="sit-minutes-saved" data-t="Saved" aria-hidden="true" hidden></span></span><input type="number" id="sit-minutes" min="5" max="180" step="5"><span class="unit">min</span></label>
       <p id="missing" class="hint" data-t="Save a sitting and a standing height first" hidden></p>
       <p id="notice" class="hint" hidden></p>
       <p id="next" class="hint" hidden></p>
     </div>
     <hr>
-    <div class="row">
+    <div class="row end">
       <button id="forget" class="plain" data-t="Forget desk" hidden></button>
       <button id="quit" class="plain" data-t="Quit"></button>
     </div>

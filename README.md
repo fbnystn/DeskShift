@@ -4,6 +4,8 @@
 
 A tray and menu bar app for macOS, Windows and Linux (KDE) that controls an **IKEA IDÅSEN** desk (and probably other Linak Bluetooth desks) and makes you switch between sitting and standing regularly. Written in Rust with Tauri. The app speaks English and German.
 
+<img src="docs/panel.png" width="260" alt="The DeskShift panel under its menu bar icon on macOS, in dark mode">
+
 ## Install
 Download the package for your system from [Releases](https://github.com/fbnystn/DeskShift/releases/latest).
 

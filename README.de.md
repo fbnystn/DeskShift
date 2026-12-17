@@ -4,6 +4,8 @@
 
 Tray- und Menüleisten-App für macOS, Windows und Linux (KDE), die einen **IKEA IDÅSEN** (und vermutlich andere Linak-Bluetooth-Tische) steuert und dich regelmäßig zwischen Sitzen und Stehen wechseln lässt. In Rust mit Tauri. Die App spricht Englisch und Deutsch.
 
+<img src="docs/panel.png" width="260" alt="Das DeskShift-Panel unter seinem Symbol in der macOS-Menüleiste, im dunklen Modus">
+
 ## Installieren
 Lade das Paket für dein System unter [Releases](https://github.com/fbnystn/DeskShift/releases/latest).
 

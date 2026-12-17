@@ -26,6 +26,7 @@ Click the tray or menu bar icon to open the panel.
 - **Positions:** Click “Sit” or “Stand” to move there. Type a height in cm next to it, or use the icon to save the current height. Press and hold “Up” and “Down”.
 - **Automatic switching:** If the height changes by less than 20 cm for 45 min (sitting) or 20 min (standing), the desk moves to the other position. A notification appears 60 s before; click it to open the panel with “Move now” and “Move later” (10 min, once). The desk only moves if the keyboard or mouse was used in the last 3 min; while nobody is at the computer the time keeps running, so a call without typing does not start it over. On KDE the notification has both buttons itself.
 - **Note for presentations:** macOS hides notifications while the screen is shared or mirrored. To see the warning anyway, turn on “Allow notifications when mirroring or sharing the display” in System Settings → Notifications.
+- **Updates:** Once a day DeskShift asks GitHub for the latest release (no data about you or the desk is sent). If there is a newer version, the panel shows a button that opens the download page. Nothing is installed automatically.
 
 ## Safety
 Targets are limited to 62–127 cm. If the desk backs off from an obstacle, the move is aborted. Without ongoing commands it stops by itself. Still: keep the path clear, use at your own risk.

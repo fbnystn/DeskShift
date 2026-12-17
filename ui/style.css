@@ -110,6 +110,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--rule); margin: 2px 0; }
 .saved { font-size: 12px; color: var(--saved); }
 .plain { border-color: transparent; background: none; }
 .plain:hover { border-color: var(--border); }
+.update { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 
 /* Warning before an automatic move */
 .warning { padding: 10px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-edge); border-left-width: 4px; }

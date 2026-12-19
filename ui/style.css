@@ -104,7 +104,10 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--rule); margin: 2px 0; }
 .switch input:checked { background: var(--accent); border-color: var(--accent); }
 .switch input:checked::after { translate: 16px 0; background: var(--on-accent); }
 .auto-settings { display: flex; flex-direction: column; gap: 6px; }
-.minutes .label { flex: 1; display: flex; align-items: center; gap: 7px; }
+/* "Saved" goes below the name: beside it, the German text would push the field out of the panel. */
+.minutes .label { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 7px; line-height: 1.2; }
+.minutes .glyph { grid-row: span 2; }
+.minutes .saved { grid-column: 2; }
 .minutes input { width: 56px; }
 .unit { color: var(--muted); width: 22px; }
 .saved { font-size: 12px; color: var(--saved); }

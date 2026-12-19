@@ -11,13 +11,15 @@ pub struct Settings {
     pub auto: bool,
     pub sit_minutes: u32,
     pub stand_minutes: u32,
+    /// How long before an automatic move the warning appears.
+    pub warning_seconds: u32,
     /// The desk found last time; see `desk::spawn`.
     pub desk_id: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, desk_id: None }
+        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, warning_seconds: 60, desk_id: None }
     }
 }
 
@@ -29,6 +31,8 @@ pub fn load(path: &Path) -> Settings {
         .unwrap_or_default();
     s.sit_minutes = s.sit_minutes.clamp(5, 180);
     s.stand_minutes = s.stand_minutes.clamp(5, 120);
+    // Well below the 3 min without input that count as away, which would stop the warning.
+    s.warning_seconds = s.warning_seconds.clamp(15, 120);
     s.sitting = s.sitting.filter(|h| *h <= crate::logic::HEIGHT_MAX);
     s.standing = s.standing.filter(|h| *h <= crate::logic::HEIGHT_MAX);
     s
@@ -64,6 +68,7 @@ mod tests {
             auto: false,
             sit_minutes: 50,
             stand_minutes: 15,
+            warning_seconds: 90,
             desk_id: Some("78d4c512-a871-2a99-1131-74adae761e86".into()),
         };
         save(&path, &s).unwrap();
@@ -93,6 +98,27 @@ mod tests {
         std::fs::write(&path, r#"{"sit_minutes": 999, "stand_minutes": 0}"#).unwrap();
         let s = load(&path);
         assert_eq!((s.sit_minutes, s.stand_minutes), (180, 5));
+    }
+
+    #[test]
+    fn settings_from_before_the_warning_time_keep_60s() {
+        let path = temp("old");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"sitting": 1419, "standing": 5480, "auto": false, "sit_minutes": 50, "stand_minutes": 15, "desk_id": "a"}"#).unwrap();
+        let s = load(&path);
+        assert_eq!(s.warning_seconds, 60);
+        assert_eq!((s.sitting, s.standing, s.auto, s.sit_minutes, s.stand_minutes), (Some(1419), Some(5480), false, 50, 15));
+        assert_eq!(s.desk_id.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn warning_seconds_clamped() {
+        let path = temp("warning");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for (stored, loaded) in [(0, 15), (14, 15), (15, 15), (120, 120), (121, 120), (9999, 120)] {
+            std::fs::write(&path, format!(r#"{{"warning_seconds": {stored}}}"#)).unwrap();
+            assert_eq!(load(&path).warning_seconds, loaded, "{stored}");
+        }
     }
 
     #[test]

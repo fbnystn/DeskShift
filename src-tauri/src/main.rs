@@ -61,6 +61,7 @@ struct UiState {
     auto: bool,
     sit_minutes: u32,
     stand_minutes: u32,
+    warning_seconds: u32,
     notice: Option<String>,
     countdown: Option<u32>,
     warning: Option<String>,
@@ -102,6 +103,7 @@ impl AppState {
             auto: s.auto,
             sit_minutes: s.sit_minutes,
             stand_minutes: s.stand_minutes,
+            warning_seconds: s.warning_seconds,
             notice: view.notice.map(|n| i18n::t(n).into()),
             countdown: view.countdown,
             warning: view.warning,
@@ -214,11 +216,12 @@ fn set_preset_cm(which: String, cm: f64, app: AppHandle, state: State<AppState>)
 }
 
 #[tauri::command]
-fn set_auto(enabled: bool, sit_minutes: u32, stand_minutes: u32, app: AppHandle, state: State<AppState>) {
+fn set_auto(enabled: bool, sit_minutes: u32, stand_minutes: u32, warning_seconds: u32, app: AppHandle, state: State<AppState>) {
     state.change_settings(|s| {
         s.auto = enabled;
         s.sit_minutes = sit_minutes.clamp(5, 180);
         s.stand_minutes = stand_minutes.clamp(5, 120);
+        s.warning_seconds = warning_seconds.clamp(15, 120);
     });
     publish(&app);
 }

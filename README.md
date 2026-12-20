@@ -26,6 +26,7 @@ Click the tray or menu bar icon to open the panel.
 - **Positions:** Click “Sit” or “Stand” to move there. Type a height in cm next to it, or use the icon to save the current height. Press and hold “Up” and “Down”.
 - **Automatic switching:** If the height changes by less than 20 cm for 45 min (sitting) or 20 min (standing), the desk moves to the other position. A notification appears 60 s before (15 to 120 s, set under “Notify before” in the panel); click it to open the panel with “Move now” and “Move later” (10 min, once). The desk only moves if the keyboard or mouse was used in the last 3 min; while nobody is at the computer the time keeps running, so a call without typing does not start it over. On KDE the notification has both buttons itself.
 - **Note for presentations:** macOS hides notifications while the screen is shared or mirrored. To see the warning anyway, turn on “Allow notifications when mirroring or sharing the display” in System Settings → Notifications.
+- **Start at login:** The first time you open the panel, DeskShift asks whether it may start by itself when you log in. It stays off unless you say yes; “Start at login” in the panel changes it later.
 - **Updates:** Once a day DeskShift asks GitHub for the latest release (no data about you or the desk is sent). If there is a newer version, the panel shows a button that opens the download page. Nothing is installed automatically.
 
 ## Safety
@@ -40,7 +41,7 @@ cd src-tauri && cargo tauri build
 ```
 
 ## Publish a new version
-Push a tag such as `v2.1.0`. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+Set `version` in `src-tauri/Cargo.toml`, then push the matching tag, such as `v2.1.0`. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Troubleshooting
 Start the app from a terminal to see what the desk connection does, e.g. `/Applications/DeskShift.app/Contents/MacOS/deskshift` on macOS. Settings are in `settings.json` in the system's config folder (`DeskShift`).

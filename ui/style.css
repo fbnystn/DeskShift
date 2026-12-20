@@ -120,6 +120,10 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--rule); margin: 2px 0; }
 .warning p { margin: 0 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .warning .row { flex-wrap: wrap; align-items: center; }
 .warning .hint { text-align: left; color: var(--text); }
+/* A question that waits for an answer, without the urgency of a warning. */
+.ask { padding: 10px; border-radius: 8px; background: var(--control); border: 1px solid var(--rule); }
+.ask p { margin: 0 0 8px; }
+.ask button { flex: 1; }
 .offline { display: flex; flex-direction: column; gap: 8px; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,7 +13,7 @@ pub fn start(app: AppHandle) {
         loop {
             tick.tick().await;
             let idle = idle_check.check(idle::idle_seconds().await);
-            step(&app, now(), idle);
+            step(&app, now(), idle, idle_check.is_unavailable());
         }
     });
 }
@@ -30,7 +30,7 @@ fn target_name(auto: &AutoSwitch, target: u16) -> String {
     format!("{name} ({})", logic::centimeters(target))
 }
 
-fn step(app: &AppHandle, now: f64, idle: Option<f64>) {
+fn step(app: &AppHandle, now: f64, idle: Option<f64>, idle_unavailable: bool) {
     let state = app.state::<AppState>();
     let desk = state.desk.borrow().clone();
     let settings = state.settings.lock().unwrap().clone();
@@ -55,7 +55,7 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>) {
             if let Some(target) = auto.update(now, height, idle) {
                 state.send(Command::MoveTo(target));
             }
-            if idle.is_none() {
+            if idle_unavailable {
                 view.notice = Some("Automatic switching needs idle detection, which is not available here");
             }
         }

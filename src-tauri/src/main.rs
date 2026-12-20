@@ -20,6 +20,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 #[cfg(not(target_os = "linux"))]
 use tauri_plugin_positioner::{Position, WindowExt};
+use tauri_plugin_autostart::ManagerExt;
 use tokio::sync::{mpsc, watch};
 
 pub struct AppState {
@@ -70,6 +71,9 @@ struct UiState {
     /// Seconds since 1970, formatted by the panel in the system's locale.
     next_at: Option<f64>,
     update: Option<String>,
+    /// Whether the system starts DeskShift at login.
+    autostart: bool,
+    ask_autostart: bool,
 }
 
 impl AppState {
@@ -81,10 +85,12 @@ impl AppState {
         self.desk.borrow().height
     }
 
-    fn ui(&self) -> UiState {
+    fn ui(&self, app: &AppHandle) -> UiState {
         let desk = self.desk.borrow().clone();
         let s = self.settings.lock().unwrap().clone();
         let view = self.view.lock().unwrap().clone();
+        // Asked each time: the user can also change it in the system's settings.
+        let autostart = app.autolaunch().is_enabled().unwrap_or(false);
         UiState {
             height: desk.height.map(logic::centimeters),
             // Without a remembered desk, searching only finds one in pairing mode.
@@ -111,6 +117,8 @@ impl AppState {
             next_target: view.next_switch.map(|(name, _)| i18n::t(name).into()),
             next_at: view.next_switch.map(|(_, at)| at),
             update: self.update.lock().unwrap().clone(),
+            autostart,
+            ask_autostart: !s.autostart_asked && !autostart,
         }
     }
 
@@ -126,7 +134,7 @@ impl AppState {
 /// Sends the current state to the panel and updates the tray text.
 pub fn publish(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let ui = state.ui();
+    let ui = state.ui(app);
     if let Some(tray) = app.tray_by_id("main") {
         let text = logic::tray_text(state.height(), ui.countdown);
         let _ = tray.set_tooltip(Some(&text));
@@ -150,8 +158,8 @@ fn fit_panel(height: f64, window: tauri::WebviewWindow) {
 }
 
 #[tauri::command]
-fn get_state(state: State<AppState>) -> UiState {
-    state.ui()
+fn get_state(app: AppHandle, state: State<AppState>) -> UiState {
+    state.ui(&app)
 }
 
 #[tauri::command]
@@ -223,6 +231,17 @@ fn set_auto(enabled: bool, sit_minutes: u32, stand_minutes: u32, warning_seconds
         s.stand_minutes = stand_minutes.clamp(5, 120);
         s.warning_seconds = warning_seconds.clamp(15, 120);
     });
+    publish(&app);
+}
+
+/// The answer to the first-run question, or the switch in the panel. If it fails, the panel shows the old state again.
+#[tauri::command]
+fn set_autostart(enabled: bool, app: AppHandle, state: State<AppState>) {
+    let autostart = app.autolaunch();
+    match if enabled { autostart.enable() } else { autostart.disable() } {
+        Ok(()) => state.change_settings(|s| s.autostart_asked = true),
+        Err(e) => eprintln!("DeskShift: changing the start at login failed: {e}"),
+    }
     publish(&app);
 }
 
@@ -338,8 +357,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_panel(app)))
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, move_now, postpone, open_releases, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, set_autostart, move_now, postpone, open_releases, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,

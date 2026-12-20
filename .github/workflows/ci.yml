@@ -44,7 +44,7 @@ jobs:
       # The npm package is the same Tauri CLI as `cargo install tauri-cli`, only prebuilt.
       - name: Build
         working-directory: src-tauri
-        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+        run: npx --yes @tauri-apps/cli@2.13.1 build --bundles ${{ matrix.bundles }}
 
       # Artifacts lose file permissions, so the macOS app goes in a zip that keeps them.
       - name: Zip macOS app

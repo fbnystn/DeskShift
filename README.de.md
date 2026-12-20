@@ -26,6 +26,7 @@ Ein Klick auf das Symbol in Tray oder Menüleiste öffnet das Panel.
 - **Positionen:** „Sitzen“ oder „Stehen“ anklicken, um dorthin zu fahren. Daneben eine Höhe in cm eintippen oder mit dem Symbol die aktuelle Höhe speichern. „Hoch“ und „Runter“ gedrückt halten.
 - **Automatischer Wechsel:** Ändert sich die Höhe 45 min (Sitzen) bzw. 20 min (Stehen) um weniger als 20 cm, fährt der Tisch auf die andere Position. 60 s vorher (15 bis 120 s, im Panel unter „Vorwarnung“ einstellbar) erscheint eine Mitteilung. Ein Klick darauf öffnet das Panel mit „Jetzt fahren“ und „Später verstellen“ (10 min, einmal). Der Tisch fährt nur, wenn Tastatur oder Maus in den letzten 3 min benutzt wurden; die Zeit läuft währenddessen weiter, ein Call ohne Tippen setzt sie also nicht zurück. Unter KDE hat die Mitteilung beide Knöpfe direkt.
 - **Hinweis für Präsentationen:** macOS blendet Mitteilungen beim Teilen oder Spiegeln des Bildschirms aus. Um die Vorwarnung trotzdem zu sehen, in den Systemeinstellungen unter „Mitteilungen“ „Mitteilungen bei Bildschirmspiegelung oder -freigabe erlauben“ einschalten.
+- **Autostart:** Beim ersten Öffnen des Panels fragt DeskShift, ob es beim Anmelden von selbst starten darf. Ohne dein Ja bleibt das aus; „Beim Anmelden starten“ im Panel ändert es später.
 - **Updates:** Einmal am Tag fragt DeskShift bei GitHub nach der neuesten Version (dabei werden keine Daten über dich oder den Tisch gesendet). Gibt es eine neuere, zeigt das Panel einen Knopf, der die Download-Seite öffnet. Installiert wird nichts automatisch.
 
 ## Sicherheit
@@ -40,7 +41,7 @@ cd src-tauri && cargo tauri build
 ```
 
 ## Neue Version veröffentlichen
-Einen Tag wie `v2.1.0` pushen. Der Workflow `.github/workflows/release.yml` baut alle drei Systeme, signiert und notarisiert die macOS-App und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+`version` in `src-tauri/Cargo.toml` setzen, dann den passenden Tag wie `v2.1.0` pushen. Der Workflow `.github/workflows/release.yml` baut alle drei Systeme, signiert und notarisiert die macOS-App und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Fehlersuche
 App aus einem Terminal starten, um zu sehen, was die Verbindung zum Tisch tut, z. B. unter macOS `/Applications/DeskShift.app/Contents/MacOS/deskshift`. Die Einstellungen liegen in `settings.json` im Konfigurationsordner des Systems (`DeskShift`).

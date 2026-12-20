@@ -10,13 +10,15 @@ const API: &str = "https://api.github.com/repos/fbnystn/DeskShift/releases/lates
 
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || loop {
-        // Offline or rate-limited: keep what is known and try again tomorrow.
+        // Offline, e.g. no Wi-Fi yet right after login, or rate-limited: keep what is known and try again soon.
+        let mut wait_hours = 1;
         if let Some(latest) = latest() {
+            wait_hours = 24;
             let current = app.package_info().version.to_string();
             *app.state::<AppState>().update.lock().unwrap() = is_newer(&latest, &current).then_some(latest);
             publish(&app);
         }
-        std::thread::sleep(Duration::from_secs(24 * 60 * 60));
+        std::thread::sleep(Duration::from_secs(wait_hours * 60 * 60));
     });
 }
 

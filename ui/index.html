@@ -26,6 +26,13 @@
         <span id="no-later" class="hint" data-t="Can’t postpone again" hidden></span>
       </div>
     </section>
+    <section id="ask-autostart" class="ask" aria-labelledby="ask-autostart-text" hidden>
+      <p id="ask-autostart-text" data-t="Start DeskShift automatically when you log in?"></p>
+      <div class="row">
+        <button id="autostart-yes" data-t="Yes"></button>
+        <button id="autostart-no" data-t="No"></button>
+      </div>
+    </section>
     <div id="offline" class="offline" hidden>
       <p id="status" class="hint"></p>
       <button id="reconnect" data-t="Reconnect"></button>
@@ -58,6 +65,7 @@
       <p id="notice" class="hint" hidden></p>
       <p id="next" class="hint" hidden></p>
     </div>
+    <label class="switch"><span data-t="Start at login"></span><input type="checkbox" role="switch" id="autostart"></label>
     <button id="update" class="update" hidden></button>
     <hr>
     <div class="row end">

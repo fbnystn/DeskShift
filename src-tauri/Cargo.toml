@@ -1,6 +1,6 @@
 [package]
 name = "deskshift"
-version = "2.0.0"
+version = "2.3.0"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -22,6 +22,7 @@ tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2.8"
 tauri-plugin-single-instance = "2"
 ureq = "3"
+tauri-plugin-autostart = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation"] }

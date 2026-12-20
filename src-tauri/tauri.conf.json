@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DeskShift",
-  "version": "2.0.0",
   "identifier": "io.github.fbnystn.deskshift",
   "build": { "frontendDist": "../ui" },
   "app": {

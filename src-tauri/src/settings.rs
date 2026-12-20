@@ -1,6 +1,7 @@
 //! User settings, kept as a small JSON file in the system's config folder.
 
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -13,13 +14,15 @@ pub struct Settings {
     pub stand_minutes: u32,
     /// How long before an automatic move the warning appears.
     pub warning_seconds: u32,
+    /// Whether the user has decided about starting at login; until then the panel asks.
+    pub autostart_asked: bool,
     /// The desk found last time; see `desk::spawn`.
     pub desk_id: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, warning_seconds: 60, desk_id: None }
+        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, warning_seconds: 60, autostart_asked: false, desk_id: None }
     }
 }
 
@@ -38,11 +41,17 @@ pub fn load(path: &Path) -> Settings {
     s
 }
 
+/// Writes a new file and swaps it in, so a crash while writing cannot damage the saved settings.
 pub fn save(path: &Path, s: &Settings) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, serde_json::to_vec_pretty(s)?)
+    let new = path.with_extension("json.new");
+    let mut file = std::fs::File::create(&new)?;
+    file.write_all(&serde_json::to_vec_pretty(s)?)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(new, path)
 }
 
 pub fn default_path() -> PathBuf {
@@ -69,10 +78,22 @@ mod tests {
             sit_minutes: 50,
             stand_minutes: 15,
             warning_seconds: 90,
+            autostart_asked: true,
             desk_id: Some("78d4c512-a871-2a99-1131-74adae761e86".into()),
         };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
+    }
+
+    #[test]
+    fn failed_save_keeps_the_old_file() {
+        let path = temp("failed-save");
+        let old = Settings { sitting: Some(1419), ..Settings::default() };
+        save(&path, &old).unwrap();
+        // A folder in the way of the new file makes writing it fail.
+        std::fs::create_dir(path.with_extension("json.new")).unwrap();
+        assert!(save(&path, &Settings::default()).is_err());
+        assert_eq!(load(&path), old);
     }
 
     #[test]

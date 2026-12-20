@@ -61,6 +61,8 @@ function render(s) {
   $('warning-text').textContent = s.warning ?? '';
   $('move-later').hidden = !s.can_postpone;
   $('no-later').hidden = s.can_postpone;
+  $('autostart').checked = s.autostart;
+  $('ask-autostart').hidden = !s.ask_autostart;
   $('update').hidden = !s.update;
   $('update').textContent = s.update ? t('Download version {version}', { version: s.update }) : '';
   $('next').hidden = s.next_at == null;
@@ -161,6 +163,14 @@ async function start() {
     confirmTimer = setTimeout(() => { confirmTimer = null; $('forget').textContent = t('Forget desk'); }, 3000);
   };
   $('auto').onchange = () => saveAuto();
+  $('autostart').onchange = () => invoke('set_autostart', { enabled: $('autostart').checked });
+  for (const [id, enabled] of [['autostart-yes', true], ['autostart-no', false]]) {
+    $(id).onclick = () => {
+      // The question disappears, so the keyboard focus goes to the switch that replaces it.
+      $('autostart').focus();
+      invoke('set_autostart', { enabled });
+    };
+  }
   timeField($('sit-minutes'));
   timeField($('stand-minutes'));
   timeField($('warning-seconds'));

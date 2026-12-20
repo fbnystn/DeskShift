@@ -207,12 +207,21 @@ pub fn seconds_left(ends: f64, now: f64) -> u32 {
 #[derive(Default)]
 pub struct IdleCheck {
     rose: bool,
+    /// Checks in a row without a trusted idle time.
+    unknown: u32,
 }
 
 impl IdleCheck {
     pub fn check(&mut self, raw: Option<f64>) -> Option<f64> {
         self.rose |= raw.is_some_and(|i| i >= 5.0);
-        raw.filter(|_| self.rose)
+        let idle = raw.filter(|_| self.rose);
+        self.unknown = if idle.is_none() { self.unknown + 1 } else { 0 };
+        idle
+    }
+
+    /// Whether idle detection does not seem to work here. Right after the start it is only not proven yet.
+    pub fn is_unavailable(&self) -> bool {
+        self.unknown > 60
     }
 }
 
@@ -340,6 +349,17 @@ mod tests {
         assert_eq!(c.check(Some(6.0)), Some(6.0));
         assert_eq!(c.check(Some(0.0)), Some(0.0), "trusted from then on");
         assert_eq!(c.check(None), None);
+    }
+
+    #[test]
+    fn idle_counts_as_unavailable_only_after_a_minute() {
+        let mut c = IdleCheck::default();
+        (0..60).for_each(|_| { c.check(Some(0.0)); });
+        assert!(!c.is_unavailable(), "someone typing since the start");
+        c.check(Some(0.0));
+        assert!(c.is_unavailable());
+        c.check(Some(6.0));
+        assert!(!c.is_unavailable(), "works after all");
     }
 
     #[test]

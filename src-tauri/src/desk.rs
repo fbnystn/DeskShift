@@ -149,21 +149,25 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
             s.height = None;
             s.moving = false;
         });
+        let end = if matches!(end, End::Lost) {
+            if state.borrow().status == Status::Connected {
+                set(Status::Disconnected);
+            }
+            wait_after_loss(&mut commands).await
+        } else {
+            end
+        };
         match end {
             End::Pause => paused = true,
-            End::Reconnect => {}
             End::Forget => state.send_modify(|s| s.id = None),
-            End::Lost => {
-                if state.borrow().status == Status::Connected {
-                    set(Status::Disconnected);
-                }
-                // Wait before searching again, but stay responsive to a pause.
-                if let Ok(End::Pause) = tokio::time::timeout(Duration::from_secs(2), wait_for_pause(&mut commands)).await {
-                    paused = true;
-                }
-            }
+            End::Reconnect | End::Lost => {}
         }
     }
+}
+
+/// Waits a moment before searching again. A command sent meanwhile, or during the failed connection attempt, still counts.
+async fn wait_after_loss(commands: &mut mpsc::UnboundedReceiver<Command>) -> End {
+    tokio::time::timeout(Duration::from_secs(2), wait_for_pause(commands)).await.unwrap_or(End::Lost)
 }
 
 /// Returns on Pause or Reconnect; other commands make no sense without a desk.
@@ -420,6 +424,15 @@ mod tests {
     fn other_desk_ignored_once_ours_is_known() {
         assert!(!is_our_desk("desk-b", &[CONTROL], Some("desk-a")));
         assert!(!is_our_desk("desk-b", &[], Some("desk-a")));
+    }
+
+    #[test]
+    fn forget_during_a_failed_connection_is_kept() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        tx.send(Command::Stop).unwrap();
+        tx.send(Command::Forget).unwrap();
+        let end = tauri::async_runtime::block_on(wait_after_loss(&mut rx));
+        assert!(matches!(end, End::Forget));
     }
 
     #[test]

@@ -177,6 +177,7 @@ async function start() {
   holdButton($('up'), true);
   holdButton($('down'), false);
 
+  $('version').textContent = `DeskShift ${await window.__TAURI__.app.getVersion()}`;
   render(await invoke('get_state'));
   // The content can change height without a new state, e.g. on Linux, where a hidden window gets its real width
   // and so its line breaks only once it is shown.

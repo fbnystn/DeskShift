@@ -116,7 +116,8 @@ function holdButton(button, up) {
     invoke('stop');
   };
   button.addEventListener('pointerdown', (e) => {
-    if (button.disabled) return;
+    // Only the main button: a right click, on a Mac also Ctrl and click, opens a menu.
+    if (button.disabled || e.button !== 0 || e.ctrlKey) return;
     button.setPointerCapture(e.pointerId);
     invoke('nudge', { up });
     timer = setInterval(() => invoke('nudge', { up }), 300);

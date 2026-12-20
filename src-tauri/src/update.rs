@@ -24,7 +24,9 @@ pub fn start(app: AppHandle) {
 
 /// The version of the latest release, e.g. "2.2.0" for the tag "v2.2.0".
 fn latest() -> Option<String> {
-    let text = ureq::get(API).header("User-Agent", "DeskShift").call().ok()?.body_mut().read_to_string().ok()?;
+    // Without a limit, a connection that goes silent would end the daily check for good.
+    let request = ureq::get(API).config().timeout_global(Some(Duration::from_secs(30))).build();
+    let text = request.header("User-Agent", "DeskShift").call().ok()?.body_mut().read_to_string().ok()?;
     let release: serde_json::Value = serde_json::from_str(&text).ok()?;
     Some(release["tag_name"].as_str()?.trim_start_matches('v').to_string())
 }

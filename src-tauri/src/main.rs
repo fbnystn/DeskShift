@@ -331,20 +331,22 @@ fn main() {
         std::env::set_var("GDK_BACKEND", "x11");
     }
     tauri::Builder::default()
+        // Must be the first plugin. Two running copies would each move the desk on their own timer.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_panel(app)))
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, move_now, postpone, open_releases, quit
         ])
         .on_window_event(|window, event| {
-            // The panel closes when it loses focus, and a held button must not keep the desk moving.
+            // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,
+            // and without further nudges the desk halts by itself.
             if window.label() == "panel" && matches!(event, WindowEvent::Focused(false)) {
                 let _ = window.hide();
                 #[cfg(target_os = "linux")]
                 {
                     *HIDDEN_AT.lock().unwrap() = Some(std::time::Instant::now());
                 }
-                window.state::<AppState>().send(Command::Stop);
             }
         })
         .setup(|app| {

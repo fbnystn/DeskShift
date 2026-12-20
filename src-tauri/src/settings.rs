@@ -27,11 +27,16 @@ impl Default for Settings {
 }
 
 /// Reads the settings; a missing or unreadable file gives the defaults, out-of-range values are corrected.
+/// An unreadable file, e.g. after a typo, is kept as `settings.json.bad`, since the next save would replace it.
 pub fn load(path: &Path) -> Settings {
-    let mut s: Settings = std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
+    let mut s: Settings = match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            eprintln!("DeskShift: settings file is unreadable, kept as settings.json.bad: {e}");
+            let _ = std::fs::rename(path, path.with_extension("json.bad"));
+            Settings::default()
+        }),
+        Err(_) => Settings::default(),
+    };
     s.sit_minutes = s.sit_minutes.clamp(5, 180);
     s.stand_minutes = s.stand_minutes.clamp(5, 120);
     // Well below the 3 min without input that count as away, which would stop the warning.
@@ -102,11 +107,14 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_gives_defaults() {
+    fn corrupt_file_gives_defaults_and_is_kept() {
         let path = temp("corrupt");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "{nonsense").unwrap();
+        let typo = r#"{"sitting": 1419, "sit_minutes": 22.5}"#;
+        std::fs::write(&path, typo).unwrap();
         assert_eq!(load(&path), Settings::default());
+        save(&path, &Settings::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(path.with_extension("json.bad")).unwrap(), typo);
     }
 
     #[test]

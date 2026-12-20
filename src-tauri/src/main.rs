@@ -421,6 +421,14 @@ fn main() {
                 })
                 .build(app)?;
 
+            // The entry names the place the app ran from when it was made; the app may have been moved since.
+            let autostart = app.autolaunch();
+            if autostart.is_enabled().unwrap_or(false) {
+                if let Err(e) = autostart.enable() {
+                    eprintln!("DeskShift: updating the start at login failed: {e}");
+                }
+            }
+
             warning::create(app.handle())?;
             controller::start(app.handle().clone());
             update::start(app.handle().clone());

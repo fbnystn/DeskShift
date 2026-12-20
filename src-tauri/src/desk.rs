@@ -127,6 +127,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
         }
     };
     let mut paused = false;
+    let mut drops = 0;
     loop {
         if paused {
             set(Status::Paused);
@@ -139,7 +140,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
         }
         let end = tokio::select! {
             found = find(&adapter, &state, state.borrow().id.clone()) => match found {
-                Ok(p) => serve(&adapter, p, &mut commands, &state).await,
+                Ok(p) => serve(&adapter, p, &mut commands, &state, &mut drops).await,
                 Err(status) => { set(status); End::Lost }
             },
             cmd = wait_for_pause(&mut commands) => cmd,
@@ -242,6 +243,7 @@ async fn serve(
     desk: Peripheral,
     commands: &mut mpsc::UnboundedReceiver<Command>,
     state: &watch::Sender<DeskState>,
+    drops: &mut u32,
 ) -> End {
     state.send_modify(|s| s.status = Status::Connecting);
     let Ok(mut events) = adapter.events().await else { return End::Lost };
@@ -266,10 +268,7 @@ async fn serve(
         return End::Lost;
     };
     if desk.subscribe(position).await.is_err() {
-        // Reading needs encryption, so this is where pairing fails.
-        state.send_modify(|s| s.status = Status::PairingNeeded);
-        let _ = desk.disconnect().await;
-        return wait_for_pause(commands).await;
+        return first_access_failed(&desk, commands, state, drops).await;
     }
     if chars.contains_key(&DPG) {
         // Newer Linak controllers ignore commands without this.
@@ -291,12 +290,9 @@ async fn serve(
     };
     match desk.read(position).await {
         Ok(data) => sample(&data, &mut speed),
-        Err(_) => {
-            state.send_modify(|s| s.status = Status::PairingNeeded);
-            let _ = desk.disconnect().await;
-            return wait_for_pause(commands).await;
-        }
+        Err(_) => return first_access_failed(&desk, commands, state, drops).await,
     }
+    *drops = 0;
 
     // Moves asked for while there was no connection are out of date; only a pause or reconnect still counts.
     while let Ok(command) = commands.try_recv() {
@@ -371,6 +367,30 @@ async fn serve(
     disconnect(&desk, &chars, end).await
 }
 
+/// Reading the desk needs encryption, so this is where pairing fails, but also where a link that just dropped shows.
+async fn first_access_failed(
+    desk: &Peripheral,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    state: &watch::Sender<DeskState>,
+    drops: &mut u32,
+) -> End {
+    let connected = desk.is_connected().await.unwrap_or(false);
+    let _ = desk.disconnect().await;
+    if !needs_pairing(connected, *drops) {
+        *drops += 1;
+        return End::Lost;
+    }
+    *drops = 0;
+    state.send_modify(|s| s.status = Status::PairingNeeded);
+    wait_for_pause(commands).await
+}
+
+/// Whether a failed first access means pairing is missing. A dropped link is tried again, but not forever:
+/// a desk may also hang up because it is not paired.
+fn needs_pairing(connected: bool, earlier_drops: u32) -> bool {
+    connected || earlier_drops >= 3
+}
+
 async fn disconnect(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, end: End) -> End {
     stop(desk, chars).await;
     let _ = desk.disconnect().await;
@@ -433,6 +453,14 @@ mod tests {
         tx.send(Command::Forget).unwrap();
         let end = tauri::async_runtime::block_on(wait_after_loss(&mut rx));
         assert!(matches!(end, End::Forget));
+    }
+
+    #[test]
+    fn dropped_link_is_tried_again_before_asking_to_pair() {
+        assert!(needs_pairing(true, 0), "still connected, so the desk refused");
+        assert!(!needs_pairing(false, 0));
+        assert!(!needs_pairing(false, 2));
+        assert!(needs_pairing(false, 3), "a desk that hangs up every time");
     }
 
     #[test]

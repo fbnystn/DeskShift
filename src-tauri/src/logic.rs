@@ -4,7 +4,6 @@
 pub const HEIGHT_MAX: u16 = 6500;
 /// 20 cm; anything less is a correction and does not restart the timer.
 const BIG_CHANGE: u16 = 2000;
-const WARNING: f64 = 60.0;
 const POSTPONEMENT: f64 = 600.0;
 const AWAY: f64 = 180.0;
 /// Idle time after which this computer lets go of the desk so another one can connect.
@@ -55,6 +54,8 @@ pub struct AutoSwitch {
     pub standing: Option<u16>,
     pub sit_secs: f64,
     pub stand_secs: f64,
+    /// How long the warning runs before the move.
+    pub warning_secs: f64,
     warning_ends: Option<f64>,
     can_postpone: bool,
     anchor: Option<u16>,
@@ -72,6 +73,7 @@ impl Default for AutoSwitch {
             standing: None,
             sit_secs: 45.0 * 60.0,
             stand_secs: 20.0 * 60.0,
+            warning_secs: 60.0,
             warning_ends: None,
             can_postpone: true,
             anchor: None,
@@ -105,7 +107,7 @@ impl AutoSwitch {
         if now < self.warn_at(target) {
             return None;
         }
-        let ends = *self.warning_ends.get_or_insert(now + WARNING);
+        let ends = *self.warning_ends.get_or_insert(now + self.warning_secs);
         if now < ends {
             return None;
         }
@@ -123,12 +125,12 @@ impl AutoSwitch {
             return None;
         }
         let target = self.target_for(height)?;
-        Some((self.warn_at(target) + WARNING, target))
+        Some((self.warn_at(target) + self.warning_secs, target))
     }
 
     fn warn_at(&self, target: u16) -> f64 {
         let wait = if Some(target) == self.standing { self.sit_secs } else { self.stand_secs };
-        self.postponed_until.unwrap_or(self.since + wait - WARNING)
+        self.postponed_until.unwrap_or(self.since + wait - self.warning_secs)
     }
 
     /// Call instead of `update` while the desk's height is unknown (released while nobody is here, reconnecting):
@@ -442,6 +444,38 @@ mod tests {
         assert_eq!(a.warning_ends(), None);
         assert_eq!(run(&mut a, 2640..=2640, 1200, HERE), None);
         assert_eq!(a.warning_ends(), Some(2700.0));
+    }
+
+    #[test]
+    fn warning_time_moves_only_the_start_of_the_warning() {
+        for (secs, starts) in [(15, 2685), (120, 2580)] {
+            let mut a = AutoSwitch { warning_secs: secs as f64, ..auto() };
+            run(&mut a, 0..=starts - 1, 1200, HERE);
+            assert_eq!(a.warning_ends(), None, "{secs} s: not yet");
+            assert_eq!(a.next_switch(1200), Some((2700.0, 5000)), "{secs} s: still 45 min in all");
+            run(&mut a, starts..=starts, 1200, HERE);
+            assert_eq!(a.warning_ends(), Some(2700.0), "{secs} s: warning starts");
+            assert_eq!(run(&mut a, starts + 1..=4000, 1200, HERE), Some((2700, 5000)));
+        }
+    }
+
+    #[test]
+    fn warning_time_after_move_later() {
+        let mut a = AutoSwitch { warning_secs: 120.0, ..auto() };
+        run(&mut a, 0..=2600, 1200, HERE);
+        a.postpone(2600.0);
+        assert_eq!(a.next_switch(1200), Some((3320.0, 5000)));
+        run(&mut a, 2601..=3199, 1200, HERE);
+        assert_eq!(a.warning_ends(), None, "10 min of quiet");
+        assert_eq!(run(&mut a, 3200..=4000, 1200, HERE), Some((3320, 5000)), "then the full warning");
+    }
+
+    #[test]
+    fn warning_time_changed_during_a_warning_keeps_its_end() {
+        let mut a = auto();
+        run(&mut a, 0..=2650, 1200, HERE);
+        a.warning_secs = 15.0;
+        assert_eq!(run(&mut a, 2651..=4000, 1200, HERE), Some((2700, 5000)));
     }
 
     #[test]

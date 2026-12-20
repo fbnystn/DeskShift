@@ -51,6 +51,7 @@ function render(s) {
   // Don't overwrite a number the user is typing.
   if (document.activeElement !== $('sit-minutes')) $('sit-minutes').value = s.sit_minutes;
   if (document.activeElement !== $('stand-minutes')) $('stand-minutes').value = s.stand_minutes;
+  if (document.activeElement !== $('warning-seconds')) $('warning-seconds').value = s.warning_seconds;
   $('sit-label').textContent = t('Sitting: {n} min', { n: '' }).replace(/\s*min$/, '').trim();
   $('stand-label').textContent = t('Standing: {n} min', { n: '' }).replace(/\s*min$/, '').trim();
   $('missing').hidden = !!(s.sitting && s.standing);
@@ -75,12 +76,13 @@ function fit() {
   invoke('fit_panel', { height: document.querySelector('main').offsetHeight });
 }
 
-/** Saves the switch and both times; `edited` is the minutes field to confirm with a short "Saved". */
+/** Saves the switch and the times; `edited` is the field to confirm with a short "Saved". */
 async function saveAuto(edited) {
   await invoke('set_auto', {
     enabled: $('auto').checked,
     sitMinutes: Number($('sit-minutes').value) || 45,
     standMinutes: Number($('stand-minutes').value) || 20,
+    warningSeconds: Number($('warning-seconds').value) || 60,
   });
   if (edited) {
     const saved = $(`${edited.id}-saved`);
@@ -91,8 +93,8 @@ async function saveAuto(edited) {
   }
 }
 
-/** Minutes are saved while typing, once a valid number stands for a moment, not only when the field loses focus. */
-function minutesField(input) {
+/** Times are saved while typing, once a valid number stands for a moment, not only when the field loses focus. */
+function timeField(input) {
   let timer = null;
   input.addEventListener('input', () => {
     clearTimeout(timer);
@@ -159,8 +161,9 @@ async function start() {
     confirmTimer = setTimeout(() => { confirmTimer = null; $('forget').textContent = t('Forget desk'); }, 3000);
   };
   $('auto').onchange = () => saveAuto();
-  minutesField($('sit-minutes'));
-  minutesField($('stand-minutes'));
+  timeField($('sit-minutes'));
+  timeField($('stand-minutes'));
+  timeField($('warning-seconds'));
   holdButton($('up'), true);
   holdButton($('down'), false);
 

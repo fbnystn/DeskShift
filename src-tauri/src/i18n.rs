@@ -14,6 +14,7 @@ const STRINGS: &[(&str, &str)] = &[
     ("Automatic switching", "Automatischer Wechsel"),
     ("Sitting: {n} min", "Sitzen: {n} min"),
     ("Standing: {n} min", "Stehen: {n} min"),
+    ("Notify before:", "Vorwarnung:"),
     ("Save a sitting and a standing height first", "Erst Sitz- und Stehhöhe speichern"),
     ("Quit", "Beenden"),
     ("Forget desk", "Tisch entkoppeln"),

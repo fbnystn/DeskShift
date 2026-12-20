@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-A tray and menu bar app for macOS, Windows and Linux (KDE) that controls an **IKEA IDÅSEN** desk (and probably other Linak Bluetooth desks) and makes you switch between sitting and standing regularly. Written in Rust with Tauri. The app speaks English and German.
+A tray and menu bar app for macOS, Windows and Linux (KDE) that controls an **IKEA IDÅSEN** desk (and probably other Linak Bluetooth desks) and makes you switch between sitting and standing regularly. Written in Rust with Tauri. The app speaks English and German. DeskShift is free and open source under the MIT license.
 
 <img src="docs/panel.png" width="260" alt="The DeskShift panel under its menu bar icon on macOS, in dark mode">
 
@@ -40,11 +40,14 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cd src-tauri && cargo tauri build
 ```
 
+## Contribute
+Bug reports, ideas and pull requests are welcome, in English or German. [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Please report security problems privately, see [SECURITY.md](SECURITY.md).
+
 ## Publish a new version
-Set `version` in `src-tauri/Cargo.toml`, then push the matching tag, such as `v2.1.0`. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+For the maintainer. Set `version` in `src-tauri/Cargo.toml` with a pull request. After the merge, push the matching tag, such as `v2.1.0`. Version tags cannot be moved or deleted afterwards. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Troubleshooting
-Start the app from a terminal to see what the desk connection does, e.g. `/Applications/DeskShift.app/Contents/MacOS/deskshift` on macOS. Settings are in `settings.json` in the system's config folder (`DeskShift`).
+Quit DeskShift and start it from a terminal to see what the desk connection does, e.g. `/Applications/DeskShift.app/Contents/MacOS/deskshift` on macOS. Settings are in `settings.json` in the system's config folder (`DeskShift`).
 
 ## Thanks
 The Bluetooth protocol comes from [newAM/idasen](https://github.com/newAM/idasen) (MIT).

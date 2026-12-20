@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-Tray- und Menüleisten-App für macOS, Windows und Linux (KDE), die einen **IKEA IDÅSEN** (und vermutlich andere Linak-Bluetooth-Tische) steuert und dich regelmäßig zwischen Sitzen und Stehen wechseln lässt. In Rust mit Tauri. Die App spricht Englisch und Deutsch.
+Tray- und Menüleisten-App für macOS, Windows und Linux (KDE), die einen **IKEA IDÅSEN** (und vermutlich andere Linak-Bluetooth-Tische) steuert und dich regelmäßig zwischen Sitzen und Stehen wechseln lässt. In Rust mit Tauri. Die App spricht Englisch und Deutsch. DeskShift ist kostenlos und Open Source unter der MIT-Lizenz.
 
 <img src="docs/panel.png" width="260" alt="Das DeskShift-Panel unter seinem Symbol in der macOS-Menüleiste, im dunklen Modus">
 
@@ -40,11 +40,14 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cd src-tauri && cargo tauri build
 ```
 
+## Mitmachen
+Fehlerberichte, Ideen und Pull Requests sind willkommen, auf Deutsch oder Englisch. Wie es geht, steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Sicherheitsprobleme bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
+
 ## Neue Version veröffentlichen
-`version` in `src-tauri/Cargo.toml` setzen, dann den passenden Tag wie `v2.1.0` pushen. Der Workflow `.github/workflows/release.yml` baut alle drei Systeme, signiert und notarisiert die macOS-App und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+Für den Maintainer. `version` in `src-tauri/Cargo.toml` per Pull Request setzen. Nach dem Merge den passenden Tag wie `v2.1.0` pushen. Versions-Tags lassen sich danach weder verschieben noch löschen. Der Workflow `.github/workflows/release.yml` baut alle drei Systeme, signiert und notarisiert die macOS-App und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Fehlersuche
-App aus einem Terminal starten, um zu sehen, was die Verbindung zum Tisch tut, z. B. unter macOS `/Applications/DeskShift.app/Contents/MacOS/deskshift`. Die Einstellungen liegen in `settings.json` im Konfigurationsordner des Systems (`DeskShift`).
+DeskShift beenden und aus einem Terminal starten, um zu sehen, was die Verbindung zum Tisch tut, z. B. unter macOS `/Applications/DeskShift.app/Contents/MacOS/deskshift`. Die Einstellungen liegen in `settings.json` im Konfigurationsordner des Systems (`DeskShift`).
 
 ## Danke
 Das Bluetooth-Protokoll stammt aus [newAM/idasen](https://github.com/newAM/idasen) (MIT).

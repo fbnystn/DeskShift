@@ -41,13 +41,7 @@ cd src-tauri && cargo tauri build
 ```
 
 ## Mitmachen
-Fehlerberichte, Ideen und Pull Requests sind willkommen, auf Deutsch oder Englisch.
-
-- **Fehler und Ideen:** Ein [Issue](https://github.com/fbnystn/DeskShift/issues) eröffnen. Bei Fehlern bitte System, DeskShift-Version (unten im Panel), Tischmodell und bei Verbindungsproblemen die Terminal-Ausgabe angeben (siehe [Fehlersuche](#fehlersuche)).
-- **Sicherheitsprobleme:** Bitte kein öffentliches Issue eröffnen, sondern [vertraulich melden](https://github.com/fbnystn/DeskShift/security/advisories/new).
-- **Pull Requests:** Das Repository forken, die Änderung auf einem Branch machen und einen Pull Request gegen `main` öffnen. Für Größeres bitte vorher ein Issue eröffnen. Die Tests und Builds für alle drei Systeme müssen durchlaufen; bei einem Fork starten sie erst nach Freigabe durch den Maintainer.
-- **Gut zu wissen:** Neue Logik braucht einen Test in derselben Datei. Texte der App gehören in beiden Sprachen in `src-tauri/src/i18n.rs`, Änderungen an dieser Seite auch in `README.md`. Bitte im Pull Request angeben, ob und auf welchem System du mit einem echten Tisch getestet hast.
-- **Nicht geplant:** Statistiken, Töne, Kalenderanbindung und mehrfaches Verschieben eines Wechsels fehlen mit Absicht, siehe [Design](docs/superpowers/specs/2026-12-16-cross-platform-design.md) (Englisch).
+Fehlerberichte, Ideen und Pull Requests sind willkommen, auf Deutsch oder Englisch. Wie es geht, steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Sicherheitsprobleme bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
 
 ## Neue Version veröffentlichen
 Für den Maintainer. `version` in `src-tauri/Cargo.toml` per Pull Request setzen. Nach dem Merge den passenden Tag wie `v2.1.0` pushen. Versions-Tags lassen sich danach weder verschieben noch löschen. Der Workflow `.github/workflows/release.yml` baut alle drei Systeme, signiert und notarisiert die macOS-App und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.

@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? English or German.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DeskShift version
+      description: At the bottom of the panel (from version 2.3.1).
+      placeholder: 2.3.1
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: system-version
+    attributes:
+      label: System version
+      description: On Linux also the desktop, and whether it runs on Wayland or X11.
+      placeholder: macOS 27.1, or Kubuntu 26.04 with KDE Plasma on Wayland
+  - type: input
+    id: desk
+    attributes:
+      label: Desk
+      placeholder: IKEA IDÅSEN
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Terminal output
+      description: Helps with connection problems. Quit DeskShift, start it from a terminal and copy what it prints (see Troubleshooting in the README). The output contains the Bluetooth id of your desk; remove it if you like.
+      render: text

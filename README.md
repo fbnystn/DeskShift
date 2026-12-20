@@ -41,13 +41,7 @@ cd src-tauri && cargo tauri build
 ```
 
 ## Contribute
-Bug reports, ideas and pull requests are welcome, in English or German.
-
-- **Bugs and ideas:** Open an [issue](https://github.com/fbnystn/DeskShift/issues). For a bug, please add your system, the DeskShift version (at the bottom of the panel), the desk model and, for connection problems, the terminal output (see [Troubleshooting](#troubleshooting)).
-- **Security problems:** Please do not open a public issue, [report them privately](https://github.com/fbnystn/DeskShift/security/advisories/new).
-- **Pull requests:** Fork the repository, make the change on a branch and open a pull request against `main`. For anything bigger, open an issue first. The tests and builds for all three systems have to pass; for a fork they start once the maintainer has approved them.
-- **Good to know:** New logic needs a test in the same file. Texts in the app go into `src-tauri/src/i18n.rs` in both languages, and changes to this page also into `README.de.md`. Say in the pull request whether you tried it with a real desk, and on which system.
-- **Out of scope:** Statistics, sounds, calendar integration and postponing a switch more than once are left out on purpose, see the [design](docs/superpowers/specs/2026-12-16-cross-platform-design.md).
+Bug reports, ideas and pull requests are welcome, in English or German. [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Please report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## Publish a new version
 For the maintainer. Set `version` in `src-tauri/Cargo.toml` with a pull request. After the merge, push the matching tag, such as `v2.1.0`. Version tags cannot be moved or deleted afterwards. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.

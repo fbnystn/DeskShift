@@ -2,9 +2,19 @@
 
 [English](README.md) · **Deutsch**
 
-Tray- und Menüleisten-App für macOS, Windows und Linux (KDE), die einen **IKEA IDÅSEN** (und vermutlich andere Linak-Bluetooth-Tische) steuert und dich regelmäßig zwischen Sitzen und Stehen wechseln lässt. In Rust mit Tauri. Die App spricht Englisch und Deutsch. DeskShift ist kostenlos und Open Source unter der MIT-Lizenz.
+**Dein Schreibtisch fährt von selbst, damit du wirklich zwischen Sitzen und Stehen wechselst.** DeskShift steuert den **IKEA IDÅSEN** (und vermutlich andere Linak-Bluetooth-Tische) über Menüleiste oder Tray unter macOS, Windows und Linux (KDE).
+
+[**Neueste Version herunterladen**](https://github.com/fbnystn/DeskShift/releases/latest) · kostenlos und Open Source
 
 <img src="docs/panel.png" width="260" alt="Das DeskShift-Panel unter seinem Symbol in der macOS-Menüleiste, im dunklen Modus">
+
+- **Wechselt für dich:** Nach 45 min Sitzen oder 20 min Stehen fährt der Tisch auf die andere Position. Beide Zeiten sind einstellbar.
+- **Nie überraschend:** 60 s vorher erscheint eine Mitteilung. Fahr sofort oder verschiebe um 10 min.
+- **Merkt, wenn du weg bist:** Ohne Tastatur- oder Mauseingabe in letzter Zeit bleibt der Tisch stehen.
+- **Ein Klick zur richtigen Höhe:** Speichere eine Sitz- und eine Stehposition oder halte „Hoch“ und „Runter“ gedrückt.
+- **Privat:** kein Konto, und es werden keine Daten über dich oder den Tisch gesendet.
+
+In Rust mit Tauri geschrieben. Die App spricht Englisch und Deutsch.
 
 ## Installieren
 Lade das Paket für dein System unter [Releases](https://github.com/fbnystn/DeskShift/releases/latest).
@@ -42,9 +52,6 @@ cd src-tauri && cargo tauri build
 
 ## Mitmachen
 Fehlerberichte, Ideen und Pull Requests sind willkommen, auf Deutsch oder Englisch. Wie es geht, steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Sicherheitsprobleme bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
-
-## Neue Version veröffentlichen
-Für den Maintainer. `version` in `src-tauri/Cargo.toml` per Pull Request setzen. Nach dem Merge den passenden Tag wie `v2.1.0` pushen. Versions-Tags lassen sich danach weder verschieben noch löschen. Der Workflow `.github/workflows/release.yml` baut alle drei Systeme, signiert und notarisiert die macOS-App und legt ein Release an. Er braucht diese Repository-Secrets: `DEVELOPER_ID_P12` (Zertifikat als Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App-Store-Connect-API-Schlüssel), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Fehlersuche
 DeskShift beenden und aus einem Terminal starten, um zu sehen, was die Verbindung zum Tisch tut, z. B. unter macOS `/Applications/DeskShift.app/Contents/MacOS/deskshift`. Die Einstellungen liegen in `settings.json` im Konfigurationsordner des Systems (`DeskShift`).

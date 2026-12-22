@@ -21,3 +21,6 @@ Good to know:
 - Say whether you tried the change with a real desk, and on which system. The app moves furniture: keep the path clear while testing.
 
 Contributions are published under the [MIT license](LICENSE).
+
+## Publish a new version
+For the maintainer. Set `version` in `src-tauri/Cargo.toml` with a pull request. After the merge, push the matching tag, such as `v2.1.0`. Version tags cannot be moved or deleted afterwards. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.

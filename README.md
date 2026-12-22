@@ -2,9 +2,19 @@
 
 **English** · [Deutsch](README.de.md)
 
-A tray and menu bar app for macOS, Windows and Linux (KDE) that controls an **IKEA IDÅSEN** desk (and probably other Linak Bluetooth desks) and makes you switch between sitting and standing regularly. Written in Rust with Tauri. The app speaks English and German. DeskShift is free and open source under the MIT license.
+**Your standing desk moves by itself, so you really do switch between sitting and standing.** DeskShift controls the **IKEA IDÅSEN** (and probably other Linak Bluetooth desks) from the menu bar or tray on macOS, Windows and Linux (KDE).
+
+[**Download the latest version**](https://github.com/fbnystn/DeskShift/releases/latest) · free and open source
 
 <img src="docs/panel.png" width="260" alt="The DeskShift panel under its menu bar icon on macOS, in dark mode">
+
+- **Switches for you:** after 45 min of sitting or 20 min of standing, the desk moves to the other position. You can change both times.
+- **Never by surprise:** a notification appears 60 s before. Move now, or postpone it by 10 min.
+- **Notices when you are away:** without recent keyboard or mouse input, the desk stays where it is.
+- **One click to your height:** save a sitting and a standing position, or hold “Up” and “Down”.
+- **Private:** no account, and no data about you or the desk is sent.
+
+Written in Rust with Tauri. The app speaks English and German.
 
 ## Install
 Download the package for your system from [Releases](https://github.com/fbnystn/DeskShift/releases/latest).
@@ -42,9 +52,6 @@ cd src-tauri && cargo tauri build
 
 ## Contribute
 Bug reports, ideas and pull requests are welcome, in English or German. [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Please report security problems privately, see [SECURITY.md](SECURITY.md).
-
-## Publish a new version
-For the maintainer. Set `version` in `src-tauri/Cargo.toml` with a pull request. After the merge, push the matching tag, such as `v2.1.0`. Version tags cannot be moved or deleted afterwards. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 
 ## Troubleshooting
 Quit DeskShift and start it from a terminal to see what the desk connection does, e.g. `/Applications/DeskShift.app/Contents/MacOS/deskshift` on macOS. Settings are in `settings.json` in the system's config folder (`DeskShift`).

@@ -11,7 +11,7 @@
 - **Switches for you:** after 45 min of sitting or 20 min of standing, the desk moves to the other position. You can change both times.
 - **Never by surprise:** a notification appears 60 s before. Move now, or postpone it, by 10 min or as long and as often as you like.
 - **Notices when you are away:** without recent keyboard or mouse input, the desk stays where it is.
-- **One click to your height:** save a sitting and a standing position, or hold “Up” and “Down”.
+- **One click to your height:** save a sitting and a standing position on the computer or in the desk itself, or hold “Up” and “Down”.
 - **Private:** no account, and no data about you or the desk is sent.
 
 Written in Rust with Tauri. The app speaks English and German.

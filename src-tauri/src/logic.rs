@@ -4,7 +4,6 @@
 pub const HEIGHT_MAX: u16 = 6500;
 /// 20 cm; anything less is a correction and does not restart the timer.
 const BIG_CHANGE: u16 = 2000;
-const POSTPONEMENT: f64 = 600.0;
 const AWAY: f64 = 180.0;
 /// Idle time after which this computer lets go of the desk so another one can connect.
 const RELEASE_AFTER: f64 = 300.0;
@@ -21,6 +20,78 @@ pub fn parse_sample(data: &[u8]) -> Option<(u16, i16)> {
 
 pub fn target_bytes(raw: i32) -> [u8; 2] {
     (raw.clamp(0, HEIGHT_MAX as i32) as u16).to_le_bytes()
+}
+
+/// The command that makes a desk accept this computer, from its reply to "read the user id"; `None` if nothing needs
+/// to change. Newer Linak controllers ignore commands unless the first byte is 1. The rest stays as it is: it belongs
+/// to whoever set the desk up, and its saved positions may depend on it.
+pub fn user_id_command(reply: &[u8]) -> Option<Vec<u8>> {
+    match reply {
+        [0x01, len, first, rest @ ..] if *first != 1 && *len as usize == rest.len() + 1 => {
+            Some([&[0x7F, 0x86, 0x80, 0x01], rest].concat())
+        }
+        _ => None,
+    }
+}
+
+/// How many positions the desk can save, from its reply to "read the capabilities".
+pub fn memory_slots(reply: &[u8]) -> Option<u8> {
+    match reply {
+        [0x01, len, first, ..] if *len > 0 => Some((first & 7).min(4)),
+        _ => None,
+    }
+}
+
+/// One saved position of the desk: `Some(None)` for an empty slot, `None` if the reply is not a position.
+pub fn parse_memory(reply: &[u8]) -> Option<Option<u16>> {
+    match reply {
+        [0x01, _, 0x01, low, high, ..] => Some(Some(u16::from_le_bytes([*low, *high]).min(HEIGHT_MAX))),
+        [0x01, _, 0x00, ..] => Some(None),
+        _ => None,
+    }
+}
+
+/// The command that saves `height` in the desk's slot, counted from 0.
+pub fn save_memory_command(slot: usize, height: u16) -> [u8; 10] {
+    let [low, high] = height.min(HEIGHT_MAX).to_le_bytes();
+    [0x7F, 0x89 + slot as u8, 0x80, 0x01, low, high, 0, 0, 0, 0]
+}
+
+/// The slots used for sitting and standing. The desk saves heights without names, so the lowest is sitting and the
+/// highest standing, on every computer alike; a single one is sitting below 95 cm.
+fn memory_roles(memory: &[Option<u16>]) -> (Option<usize>, Option<usize>) {
+    let filled = || memory.iter().enumerate().filter_map(|(slot, h)| h.map(|h| (h, slot)));
+    match (filled().min(), filled().max_by_key(|(h, _)| *h)) {
+        (Some((low, sit)), Some((high, stand))) if low < high => (Some(sit), Some(stand)),
+        (Some((height, slot)), _) if height < 3300 => (Some(slot), None),
+        (Some((_, slot)), _) => (None, Some(slot)),
+        _ => (None, None),
+    }
+}
+
+/// The sitting and standing height saved in the desk.
+pub fn memory_heights(memory: &[Option<u16>]) -> (Option<u16>, Option<u16>) {
+    let (sit, stand) = memory_roles(memory);
+    (sit.and_then(|s| memory[s]), stand.and_then(|s| memory[s]))
+}
+
+/// Which slots to write so that the desk holds the given heights; a height that is `None` stays as it is.
+/// `None` if they would not be read back as asked, e.g. a sitting height above another saved position.
+// shortcut: a third position outside the new range blocks saving; add a way to clear slots if someone runs into it.
+pub fn memory_writes(memory: &[Option<u16>], sit: Option<u16>, stand: Option<u16>) -> Option<Vec<(usize, u16)>> {
+    let roles = memory_roles(memory);
+    let mut new = memory.to_vec();
+    let mut writes = vec![];
+    for (height, slot, other) in [(sit, roles.0, roles.1), (stand, roles.1, roles.0)] {
+        let Some(height) = height else { continue };
+        let slot = slot
+            .or_else(|| new.iter().position(|h| h.is_none()))
+            .or_else(|| (0..new.len()).rev().find(|s| Some(*s) != other))?;
+        new[slot] = Some(height);
+        writes.push((slot, height));
+    }
+    let (new_sit, new_stand) = memory_heights(&new);
+    ((sit.is_none() || new_sit == sit) && (stand.is_none() || new_stand == stand)).then_some(writes)
 }
 
 /// Decides after each sample whether a move to `target` is over.
@@ -56,8 +127,12 @@ pub struct AutoSwitch {
     pub stand_secs: f64,
     /// How long the warning runs before the move.
     pub warning_secs: f64,
+    /// How long “Move later” postpones a move.
+    pub postpone_secs: f64,
+    /// Whether a move can be postponed again and again instead of once.
+    pub postpone_unlimited: bool,
     warning_ends: Option<f64>,
-    can_postpone: bool,
+    postponed: bool,
     anchor: Option<u16>,
     since: f64,
     last_tick: f64,
@@ -74,8 +149,10 @@ impl Default for AutoSwitch {
             sit_secs: 45.0 * 60.0,
             stand_secs: 20.0 * 60.0,
             warning_secs: 60.0,
+            postpone_secs: 600.0,
+            postpone_unlimited: false,
             warning_ends: None,
-            can_postpone: true,
+            postponed: false,
             anchor: None,
             since: f64::NEG_INFINITY,
             last_tick: f64::NEG_INFINITY,
@@ -142,10 +219,10 @@ impl AutoSwitch {
     }
 
     pub fn postpone(&mut self, now: f64) {
-        if self.can_postpone && self.warning_ends.is_some() {
-            self.can_postpone = false;
+        if self.can_postpone() && self.warning_ends.is_some() {
+            self.postponed = true;
             self.warning_ends = None;
-            self.postponed_until = Some(now + POSTPONEMENT);
+            self.postponed_until = Some(now + self.postpone_secs);
         }
     }
 
@@ -160,7 +237,7 @@ impl AutoSwitch {
     }
 
     pub fn can_postpone(&self) -> bool {
-        self.can_postpone
+        self.postpone_unlimited || !self.postponed
     }
 
     /// The other saved position: standing when the desk is nearer the sitting height.
@@ -173,7 +250,7 @@ impl AutoSwitch {
         self.anchor = Some(height);
         self.since = now;
         self.warning_ends = None;
-        self.can_postpone = true;
+        self.postponed = false;
         self.postponed_until = None;
     }
 }
@@ -423,6 +500,57 @@ mod tests {
     }
 
     #[test]
+    fn user_id_changes_only_the_first_byte() {
+        assert_eq!(user_id_command(&[0x01, 0x03, 0x00, 0xAA, 0xBB]), Some(vec![0x7F, 0x86, 0x80, 0x01, 0xAA, 0xBB]));
+        assert_eq!(user_id_command(&[0x01, 0x03, 0x01, 0xAA, 0xBB]), None, "already accepted");
+        assert_eq!(user_id_command(&[0x01, 0x03, 0x00, 0xAA]), None, "cut short");
+        assert_eq!(user_id_command(&[0x0B, 0x00]), None, "error reply");
+        assert_eq!(user_id_command(&[]), None);
+    }
+
+    #[test]
+    fn memory_replies() {
+        assert_eq!(memory_slots(&[0x01, 0x02, 0x23, 0x01]), Some(3), "IDÅSEN");
+        assert_eq!(memory_slots(&[0x0B, 0x00]), None);
+        assert_eq!(parse_memory(&[0x01, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF]), Some(None));
+        assert_eq!(parse_memory(&[0x01, 0x07, 0x01, 0xD8, 0x05, 0xA7, 0xAF, 0xAD, 0xFC]), Some(Some(1496)));
+        assert_eq!(parse_memory(&[0x01, 0x07, 0x01, 0xFF, 0xFF, 0, 0, 0, 0]), Some(Some(HEIGHT_MAX)));
+        assert_eq!(parse_memory(&[0x0B, 0x00]), None, "no such slot");
+        assert_eq!(save_memory_command(1, 1496), [0x7F, 0x8A, 0x80, 0x01, 0xD8, 0x05, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn lowest_is_sitting_and_highest_standing() {
+        assert_eq!(memory_heights(&[]), (None, None));
+        assert_eq!(memory_heights(&[None, None, None]), (None, None));
+        assert_eq!(memory_heights(&[Some(5200), Some(3000), Some(1496)]), (Some(1496), Some(5200)));
+        assert_eq!(memory_heights(&[None, Some(1496), None]), (Some(1496), None));
+        assert_eq!(memory_heights(&[None, Some(5200), None]), (None, Some(5200)));
+    }
+
+    #[test]
+    fn saving_reuses_the_slot_or_takes_an_empty_one() {
+        let empty = [None, None, None];
+        assert_eq!(memory_writes(&empty, Some(1496), Some(5200)), Some(vec![(0, 1496), (1, 5200)]));
+        assert_eq!(memory_writes(&[Some(1496), None, None], None, Some(5200)), Some(vec![(1, 5200)]));
+        let full = [Some(5200), Some(3000), Some(1496)];
+        assert_eq!(memory_writes(&full, Some(1200), None), Some(vec![(2, 1200)]), "the third one stays");
+        assert_eq!(memory_writes(&full, None, Some(5000)), Some(vec![(0, 5000)]));
+        let both_lower = memory_writes(&[Some(3000), Some(5200)], Some(1000), Some(2000));
+        assert_eq!(both_lower, Some(vec![(0, 1000), (1, 2000)]), "new standing below the old sitting height");
+        assert_eq!(memory_writes(&[Some(1496); 3], None, Some(5200)), Some(vec![(2, 5200)]), "all alike");
+    }
+
+    #[test]
+    fn saving_what_would_read_back_wrong_is_refused() {
+        let full = [Some(5200), Some(3000), Some(1496)];
+        assert_eq!(memory_writes(&full, Some(3500), None), None, "the third position would become sitting");
+        assert_eq!(memory_writes(&[Some(1496), None], None, Some(1000)), None, "standing below sitting");
+        assert_eq!(memory_writes(&[Some(1496), None], None, Some(1496)), None, "same height");
+        assert_eq!(memory_writes(&[], Some(1496), None), None, "no slots");
+    }
+
+    #[test]
     fn move_arrives() {
         let mut m = Move::new(1000);
         assert!(!m.is_finished(0, 0), "starting");
@@ -587,6 +715,25 @@ mod tests {
         assert_eq!(a.warning_ends(), Some(3310.0), "no second postponement");
         assert_eq!(run(&mut a, 3251..=4000, 1200, HERE).map(|r| r.0), Some(3310));
         assert!(a.can_postpone(), "next round may postpone again");
+    }
+
+    #[test]
+    fn postpone_again_and_again() {
+        let mut a = AutoSwitch { postpone_secs: 1800.0, postpone_unlimited: true, ..auto() };
+        run(&mut a, 0..=2640, 1200, HERE);
+        let mut now = 2640;
+        for _ in 0..5 {
+            assert!(a.can_postpone());
+            a.postpone(now as f64);
+            assert_eq!(run(&mut a, now + 1..=now + 1799, 1200, HERE), None);
+            assert_eq!(a.warning_ends(), None, "30 min of quiet");
+            now += 1800;
+            run(&mut a, now..=now, 1200, HERE);
+            assert_eq!(a.warning_ends(), Some(now as f64 + 60.0), "then a new warning");
+        }
+        a.postpone_unlimited = false;
+        assert!(!a.can_postpone(), "switched off: this move was already postponed");
+        assert_eq!(run(&mut a, now + 1..=now + 100, 1200, HERE), Some((now + 60, 5000)));
     }
 
     #[test]

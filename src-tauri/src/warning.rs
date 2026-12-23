@@ -15,7 +15,12 @@ mod desktop {
     /// A click on the notification opens the panel, where "Move now" and "Move later" are.
     pub fn create(app: &AppHandle) -> tauri::Result<()> {
         let handle = app.clone();
-        let _ = app.notification().on_action(move |_| crate::show_panel(&handle));
+        let _ = app.notification().on_action(move |action| {
+            // The update notification has its own click handler.
+            if !crate::update::is_update_notification(action) {
+                crate::show_panel(&handle);
+            }
+        });
         Ok(())
     }
 

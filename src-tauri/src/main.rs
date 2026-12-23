@@ -59,10 +59,17 @@ struct UiState {
     /// Exact heights for the input fields, in centimetres.
     sitting_cm: Option<f64>,
     standing_cm: Option<f64>,
+    store_on_desk: bool,
+    /// Whether the connected desk's saved positions could be read.
+    desk_memory: bool,
+    /// The button text for copying this computer's heights to the desk, if that would change anything.
+    copy_to_desk: Option<String>,
     auto: bool,
     sit_minutes: u32,
     stand_minutes: u32,
     warning_seconds: u32,
+    postpone_minutes: u32,
+    postpone_unlimited: bool,
     notice: Option<String>,
     countdown: Option<u32>,
     warning: Option<String>,
@@ -89,6 +96,7 @@ impl AppState {
         let desk = self.desk.borrow().clone();
         let s = self.settings.lock().unwrap().clone();
         let view = self.view.lock().unwrap().clone();
+        let (sitting, standing) = s.heights(desk.memory.as_deref());
         // Asked each time: the user can also change it in the system's settings.
         let autostart = app.autolaunch().is_enabled().unwrap_or(false);
         UiState {
@@ -102,14 +110,19 @@ impl AppState {
             .into(),
             ready: desk.status == Status::Connected && desk.height.is_some(),
             paired: s.desk_id.is_some(),
-            sitting: s.sitting.map(logic::centimeters),
-            standing: s.standing.map(logic::centimeters),
-            sitting_cm: s.sitting.map(|h| 62.0 + h as f64 / 100.0),
-            standing_cm: s.standing.map(|h| 62.0 + h as f64 / 100.0),
+            sitting: sitting.map(logic::centimeters),
+            standing: standing.map(logic::centimeters),
+            sitting_cm: sitting.map(|h| 62.0 + h as f64 / 100.0),
+            standing_cm: standing.map(|h| 62.0 + h as f64 / 100.0),
+            store_on_desk: s.store_on_desk,
+            desk_memory: desk.memory.is_some(),
+            copy_to_desk: copy_text(&s, desk.memory.as_deref()),
             auto: s.auto,
             sit_minutes: s.sit_minutes,
             stand_minutes: s.stand_minutes,
             warning_seconds: s.warning_seconds,
+            postpone_minutes: s.postpone_minutes,
+            postpone_unlimited: s.postpone_unlimited,
             notice: view.notice.map(|n| i18n::t(n).into()),
             countdown: view.countdown,
             warning: view.warning,
@@ -122,6 +135,26 @@ impl AppState {
         }
     }
 
+    /// Saves the given heights where the user keeps them. False if the desk could not hold them as sitting and standing.
+    fn save_heights(&self, sit: Option<u16>, stand: Option<u16>, app: &AppHandle) -> bool {
+        let saved = if self.settings.lock().unwrap().store_on_desk {
+            let writes = logic::memory_writes(self.desk.borrow().memory.as_deref().unwrap_or_default(), sit, stand);
+            let possible = writes.is_some();
+            if let Some(writes) = writes.filter(|w| !w.is_empty()) {
+                self.send(Command::SaveMemory(writes));
+            }
+            possible
+        } else {
+            self.change_settings(|s| {
+                s.sitting = sit.or(s.sitting);
+                s.standing = stand.or(s.standing);
+            });
+            true
+        };
+        publish(app);
+        saved
+    }
+
     fn change_settings(&self, change: impl FnOnce(&mut settings::Settings)) {
         let mut s = self.settings.lock().unwrap();
         change(&mut s);
@@ -129,6 +162,22 @@ impl AppState {
             eprintln!("DeskShift: saving settings failed: {e}");
         }
     }
+}
+
+/// The button text for copying this computer's heights to the desk; `None` if there is nothing to copy.
+fn copy_text(s: &settings::Settings, memory: Option<&[Option<u16>]>) -> Option<String> {
+    let memory = memory.filter(|_| s.store_on_desk)?;
+    let (sit, stand) = logic::memory_heights(memory);
+    if s.sitting.or(sit) == sit && s.standing.or(stand) == stand {
+        return None;
+    }
+    let heights: Vec<String> = [s.sitting, s.standing].into_iter().flatten().map(logic::centimeters).collect();
+    let text = if memory.iter().all(|h| h.is_none()) {
+        "Copy this computer’s heights to the desk ({heights})"
+    } else {
+        "Overwrite with this computer’s heights ({heights})"
+    };
+    Some(i18n::t(text).replace("{heights}", &heights.join(" / ")))
 }
 
 /// Sends the current state to the panel and updates the tray text.
@@ -169,8 +218,8 @@ fn strings() -> HashMap<&'static str, &'static str> {
 
 #[tauri::command]
 fn move_to_preset(which: String, state: State<AppState>) {
-    let s = state.settings.lock().unwrap().clone();
-    if let Some(h) = if which == "sit" { s.sitting } else { s.standing } {
+    let (sitting, standing) = state.settings.lock().unwrap().heights(state.desk.borrow().memory.as_deref());
+    if let Some(h) = if which == "sit" { sitting } else { standing } {
         state.send(Command::MoveTo(h));
     }
 }
@@ -208,28 +257,54 @@ fn forget_desk(app: AppHandle, state: State<AppState>) {
 }
 
 #[tauri::command]
-fn save_preset(which: String, app: AppHandle, state: State<AppState>) {
-    let Some(h) = state.height() else { return };
-    state.change_settings(|s| if which == "sit" { s.sitting = Some(h) } else { s.standing = Some(h) });
-    publish(&app);
+fn save_preset(which: String, app: AppHandle, state: State<AppState>) -> bool {
+    let Some(h) = state.height() else { return true };
+    state.save_heights((which == "sit").then_some(h), (which != "sit").then_some(h), &app)
 }
 
 /// A sitting or standing height typed in by hand; out-of-range values are ignored and the panel shows the old one again.
 #[tauri::command]
-fn set_preset_cm(which: String, cm: f64, app: AppHandle, state: State<AppState>) {
-    if let Some(h) = logic::raw_from_cm(cm) {
-        state.change_settings(|s| if which == "sit" { s.sitting = Some(h) } else { s.standing = Some(h) });
-    }
+fn set_preset_cm(which: String, cm: f64, app: AppHandle, state: State<AppState>) -> bool {
+    let h = logic::raw_from_cm(cm);
+    state.save_heights(h.filter(|_| which == "sit"), h.filter(|_| which != "sit"), &app)
+}
+
+/// Whether the heights are kept in the desk or on this computer. Nothing is copied by switching.
+#[tauri::command]
+fn set_store_on_desk(enabled: bool, app: AppHandle, state: State<AppState>) {
+    state.change_settings(|s| s.store_on_desk = enabled);
     publish(&app);
 }
 
+/// Overwrites the desk's sitting and standing height with the ones saved on this computer.
 #[tauri::command]
-fn set_auto(enabled: bool, sit_minutes: u32, stand_minutes: u32, warning_seconds: u32, app: AppHandle, state: State<AppState>) {
+fn copy_to_desk(app: AppHandle, state: State<AppState>) -> bool {
+    let (sitting, standing) = {
+        let s = state.settings.lock().unwrap();
+        (s.sitting, s.standing)
+    };
+    state.save_heights(sitting, standing, &app)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn set_auto(
+    enabled: bool,
+    sit_minutes: u32,
+    stand_minutes: u32,
+    warning_seconds: u32,
+    postpone_minutes: u32,
+    postpone_unlimited: bool,
+    app: AppHandle,
+    state: State<AppState>,
+) {
     state.change_settings(|s| {
         s.auto = enabled;
         s.sit_minutes = sit_minutes.clamp(5, 180);
         s.stand_minutes = stand_minutes.clamp(5, 120);
         s.warning_seconds = warning_seconds.clamp(15, 120);
+        s.postpone_minutes = postpone_minutes.clamp(1, 480);
+        s.postpone_unlimited = postpone_unlimited;
     });
     publish(&app);
 }
@@ -359,7 +434,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_auto, set_autostart, move_now, postpone, open_releases, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_store_on_desk, copy_to_desk, set_auto, set_autostart, move_now, postpone, open_releases, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,

@@ -47,11 +47,12 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>, idle_unavailable: bool) {
     let height = desk.height.filter(|_| settings.auto && desk.status == Status::Connected);
     match height {
         Some(height) => {
-            auto.sitting = settings.sitting;
-            auto.standing = settings.standing;
+            (auto.sitting, auto.standing) = settings.heights(desk.memory.as_deref());
             auto.sit_secs = settings.sit_minutes as f64 * 60.0;
             auto.stand_secs = settings.stand_minutes as f64 * 60.0;
             auto.warning_secs = settings.warning_seconds as f64;
+            auto.postpone_secs = settings.postpone_minutes as f64 * 60.0;
+            auto.postpone_unlimited = settings.postpone_unlimited;
             if let Some(target) = auto.update(now, height, idle) {
                 state.send(Command::MoveTo(target));
             }

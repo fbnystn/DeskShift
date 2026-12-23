@@ -60,7 +60,8 @@ p { margin: 0; }
 
 /* Controls */
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+select { height: 32px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--control); }
 button {
   min-height: 32px; padding: 6px 10px; border-radius: 7px;
   border: 1px solid var(--border); background: var(--control);
@@ -81,7 +82,7 @@ input[type="number"] {
 }
 input:focus-visible { outline-offset: 1px; }
 /* Unavailable controls keep readable text and say so by their dashed outline instead of fading out. */
-button:disabled, input:disabled { color: var(--muted); background: transparent; border-style: dashed; }
+button:disabled, input:disabled, select:disabled { color: var(--muted); background: transparent; border-style: dashed; }
 .cm input { width: 58px; }
 .hold { flex: 1; touch-action: none; }
 .stop { background: var(--stop); border-color: var(--stop); color: var(--on-stop); font-weight: 600; }

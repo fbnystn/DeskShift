@@ -49,6 +49,10 @@
         <label class="cm"><input type="number" id="sit-cm" min="62" max="127" step="0.5" placeholder="–"><span aria-hidden="true">cm</span></label>
         <button id="save-sit" class="icon" aria-label=""><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
       </div>
+      <label id="store-row" class="minutes" hidden><span class="label" data-t="Save positions:"></span><select id="store"><option value="computer" data-t="Computer"></option><option value="desk" data-t="Desk"></option></select></label>
+      <button id="copy-to-desk" hidden></button>
+      <p id="no-memory" class="hint" data-t="This desk’s saved positions cannot be read" hidden></p>
+      <p id="refused" class="hint" data-t="Not saved: in the desk, the lowest position is sitting and the highest is standing" hidden></p>
       <div class="row">
         <button id="up" class="hold"><span aria-hidden="true">▲</span> <span data-t="Up"></span></button>
         <button id="down" class="hold"><span aria-hidden="true">▼</span> <span data-t="Down"></span></button>
@@ -61,6 +65,8 @@
       <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7v7M12 14l-3 7M12 14l3 7M8 10h8"/></svg><span id="stand-label"></span><span class="saved" id="stand-minutes-saved" data-t="Saved" aria-hidden="true" hidden></span></span><input type="number" id="stand-minutes" min="5" max="120" step="5"><span class="unit">min</span></label>
       <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M10 7v6h6v7M10 9l4 3M6 9v11M6 15h10"/></svg><span id="sit-label"></span><span class="saved" id="sit-minutes-saved" data-t="Saved" aria-hidden="true" hidden></span></span><input type="number" id="sit-minutes" min="5" max="180" step="5"><span class="unit">min</span></label>
       <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 21h4"/></svg><span data-t="Notify before:"></span><span class="saved" id="warning-seconds-saved" data-t="Saved" aria-hidden="true" hidden></span></span><input type="number" id="warning-seconds" min="15" max="120" step="15"><span class="unit">s</span></label>
+      <label class="minutes"><span class="label"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M12 8v4l3 2"/></svg><span data-t="Postpone by:"></span><span class="saved" id="postpone-minutes-saved" data-t="Saved" aria-hidden="true" hidden></span></span><input type="number" id="postpone-minutes" min="1" max="480" step="1"><span class="unit">min</span></label>
+      <label class="switch"><span data-t="Postpone as often as you like"></span><input type="checkbox" role="switch" id="postpone-unlimited"></label>
       <p id="missing" class="hint" data-t="Save a sitting and a standing height first" hidden></p>
       <p id="notice" class="hint" hidden></p>
       <p id="next" class="hint" hidden></p>

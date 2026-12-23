@@ -1,13 +1,13 @@
 //! The Bluetooth connection to the desk. One task owns it and takes commands over a channel;
 //! the latest state is published on a watch channel.
 
-use crate::logic::{current_speed, nudge_is_fresh, parse_sample, target_bytes, Move};
+use crate::logic::{current_speed, nudge_is_fresh, memory_slots, parse_memory, parse_sample, save_memory_command, target_bytes, user_id_command, Move};
 use btleplug::api::{
     Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, RetrievePeripheralsOptions,
-    ScanFilter, WriteType,
+    ScanFilter, ValueNotification, WriteType,
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
@@ -69,6 +69,8 @@ pub struct DeskState {
     pub height: Option<u16>,
     pub status: Status,
     pub moving: bool,
+    /// The positions saved in the desk, one per slot; `None` until read or if the desk has none.
+    pub memory: Option<Vec<Option<u16>>>,
 }
 
 #[derive(Debug)]
@@ -77,6 +79,8 @@ pub enum Command {
     /// One short move; the desk halts by itself unless the next one follows. `at` is when the button sent it.
     Nudge { up: bool, at: Instant },
     Stop,
+    /// Save heights in the desk's slots, counted from 0.
+    SaveMemory(Vec<(usize, u16)>),
     Reconnect,
     /// Drop the remembered desk: disconnect and wait for a desk in pairing mode.
     Forget,
@@ -93,7 +97,7 @@ pub struct Desk {
 // shortcut: only the remembered desk is used from then on; to switch desks, remove "desk_id" from the settings file.
 pub fn spawn(known: Option<String>) -> Desk {
     let (commands, rx) = mpsc::unbounded_channel();
-    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false });
+    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false, memory: None });
     tauri::async_runtime::spawn(run(rx, tx));
     Desk { commands, state }
 }
@@ -133,7 +137,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
             set(Status::Paused);
             match commands.recv().await {
                 Some(Command::Resume | Command::Reconnect) => paused = false,
-                Some(Command::Forget) => state.send_modify(|s| s.id = None),
+                Some(Command::Forget) => forget(&state),
                 Some(_) => continue,
                 None => return,
             }
@@ -160,10 +164,17 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
         };
         match end {
             End::Pause => paused = true,
-            End::Forget => state.send_modify(|s| s.id = None),
+            End::Forget => forget(&state),
             End::Reconnect | End::Lost => {}
         }
     }
+}
+
+fn forget(state: &watch::Sender<DeskState>) {
+    state.send_modify(|s| {
+        s.id = None;
+        s.memory = None;
+    });
 }
 
 /// Waits a moment before searching again. A command sent meanwhile, or during the failed connection attempt, still counts.
@@ -270,12 +281,22 @@ async fn serve(
     if desk.subscribe(position).await.is_err() {
         return first_access_failed(&desk, commands, state, drops).await;
     }
-    if chars.contains_key(&DPG) {
-        // Newer Linak controllers ignore commands without this.
-        write(&desk, &chars, DPG, &[0x7F, 0x86, 0x00]).await;
-        let mut wake = vec![0x7F, 0x86, 0x80];
-        wake.extend(0x01..=0x11);
-        write(&desk, &chars, DPG, &wake).await;
+    if let Some(dpg) = chars.get(&DPG) {
+        let _ = desk.subscribe(dpg).await;
+        // Heights reported meanwhile do not matter: the position is read right after this.
+        let mut ignore = |_: &[u8]| {};
+        // Without a reply nothing is written: the user id cannot be restored once it is overwritten.
+        match ask(&desk, &chars, &mut notifications, &mut ignore, &[0x7F, 0x86, 0x00]).await {
+            Some(reply) => {
+                if let Some(command) = user_id_command(&reply) {
+                    ask(&desk, &chars, &mut notifications, &mut ignore, &command).await;
+                }
+                if let Some(memory) = read_memory(&desk, &chars, &mut notifications, &mut ignore).await {
+                    state.send_modify(|s| s.memory = Some(memory));
+                }
+            }
+            None => eprintln!("DeskShift: the desk did not tell its user id"),
+        }
     }
     // Speed of the last position report and when it came.
     let mut speed = (0i16, Instant::now());
@@ -340,6 +361,23 @@ async fn serve(
                 Some(Command::Stop) => {
                     moving = None;
                     stop(&desk, &chars).await;
+                }
+                Some(Command::SaveMemory(writes)) => {
+                    // Waiting for replies would interrupt a move, so end it properly.
+                    if moving.take().is_some() {
+                        stop(&desk, &chars).await;
+                    }
+                    let mut on_position = |data: &[u8]| sample(data, &mut speed);
+                    for (slot, height) in writes {
+                        let command = save_memory_command(slot, height);
+                        if ask(&desk, &chars, &mut notifications, &mut on_position, &command).await.is_none() {
+                            break;
+                        }
+                    }
+                    // Show what the desk really holds now, whatever became of the writes.
+                    if let Some(memory) = read_memory(&desk, &chars, &mut notifications, &mut on_position).await {
+                        state.send_modify(|s| s.memory = Some(memory));
+                    }
                 }
                 Some(Command::Resume) => {}
                 Some(Command::Reconnect) => break End::Reconnect,
@@ -414,6 +452,43 @@ async fn write(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, uuid: U
     if let Err(e) = desk.write(c, data, kind).await {
         eprintln!("DeskShift: write {uuid} failed: {e}");
     }
+}
+
+/// Sends a request to the desk's control unit and waits for the reply. Positions reported meanwhile go to `on_position`.
+async fn ask(
+    desk: &Peripheral,
+    chars: &HashMap<Uuid, Characteristic>,
+    notifications: &mut (impl Stream<Item = ValueNotification> + Unpin),
+    on_position: &mut impl FnMut(&[u8]),
+    request: &[u8],
+) -> Option<Vec<u8>> {
+    write(desk, chars, DPG, request).await;
+    let reply = async {
+        loop {
+            let n = notifications.next().await?;
+            match n.uuid {
+                DPG => return Some(n.value),
+                POSITION => on_position(&n.value),
+                _ => {}
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(2), reply).await.ok().flatten()
+}
+
+/// The positions saved in the desk; `None` if it has no slots or one could not be read.
+async fn read_memory(
+    desk: &Peripheral,
+    chars: &HashMap<Uuid, Characteristic>,
+    notifications: &mut (impl Stream<Item = ValueNotification> + Unpin),
+    on_position: &mut impl FnMut(&[u8]),
+) -> Option<Vec<Option<u16>>> {
+    let slots = memory_slots(&ask(desk, chars, notifications, on_position, &[0x7F, 0x80, 0x00]).await?)?;
+    let mut memory = vec![];
+    for slot in 0..slots {
+        memory.push(parse_memory(&ask(desk, chars, notifications, on_position, &[0x7F, 0x89 + slot, 0x00]).await?)?);
+    }
+    (!memory.is_empty()).then_some(memory)
 }
 
 /// A paired desk advertises without the Linak service, so once known it is recognised by its id;

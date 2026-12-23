@@ -41,7 +41,7 @@ Ein Klick auf das Symbol in Tray oder Menüleiste öffnet das Panel.
 - **Updates:** Einmal am Tag fragt DeskShift bei GitHub nach der neuesten Version (dabei werden keine Daten über dich oder den Tisch gesendet). Gibt es eine neuere, erscheint eine Mitteilung; ein Klick darauf öffnet die Download-Seite. Auch das Panel zeigt dafür einen Knopf. Installiert wird nichts automatisch.
 
 ## Sicherheit
-Ziele nur im Bereich des Tisches, etwa 62–127 cm. Die angezeigte Höhe geht von der niedrigsten Höhe aus, die der Tisch selbst meldet. Weicht der Tisch vor einem Hindernis zurück, bricht die Fahrt ab. Ohne laufende Befehle hält er von selbst. Trotzdem gilt: Fahrweg freihalten, Nutzung auf eigene Gefahr.
+Ziele nur im Bereich des Tisches, etwa 62–127 cm. Die angezeigte Höhe geht von der niedrigsten Höhe aus, die der Tisch selbst meldet. Stößt der Tisch auf ein Hindernis, weicht er zurück, die Fahrt bricht ab und das Panel zeigt es an; nach einer automatischen Fahrt erscheint zusätzlich eine Mitteilung. Ohne laufende Befehle hält er von selbst. Trotzdem gilt: Fahrweg freihalten, Nutzung auf eigene Gefahr.
 
 ## Selbst bauen
 Braucht [Rust](https://rustup.rs) und die Tauri-CLI (`cargo install tauri-cli --version "^2" --locked`), unter Linux zusätzlich `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev`.

@@ -69,6 +69,9 @@ UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Co
 ## Base height (added 2026-12-23)
 `7F 81 00` reads the height of the lowest position: `01 03 01` and 2 bytes in 0.1 mm, 62.5 cm on the IDÅSEN. Raw heights above it stay the unit for saving and moving, so only the numbers shown depend on it. Without a usable reply 62 cm is assumed. It is never written.
 
+## Errors from the desk (added 2026-12-23)
+`0003` notifies `01 00 3B` when the desk meets something, going down or up, seen six times on one IDÅSEN. The desk then backs off 1 to 4 cm by itself and sends an empty value within 2 s. An error ends the move without a stop, so the desk can finish backing off, and a held button does nothing until it is released. Other codes are shown as they are. The check for a desk that backs off without an error stays.
+
 ## Checklist at the real desk (per system)
 1. Connect.
 2. Height is correct.

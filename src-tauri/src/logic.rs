@@ -8,6 +8,24 @@ const AWAY: f64 = 180.0;
 /// Idle time after which this computer lets go of the desk so another one can connect.
 const RELEASE_AFTER: f64 = 300.0;
 
+/// Why the desk stopped by itself, from its error characteristic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Obstacle,
+    /// Any other error, as hex: only the code for an obstacle is known.
+    Other(String),
+}
+
+/// `None` when the desk takes the error back: it sends an empty value once it has recovered.
+pub fn parse_fault(data: &[u8]) -> Option<Fault> {
+    match data {
+        [] => None,
+        // Seen on the IDÅSEN when it met something, going down or up.
+        [0x01, 0x00, 0x3B] => Some(Fault::Obstacle),
+        _ => Some(Fault::Other(data.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "))),
+    }
+}
+
 /// Height of the lowest position above the floor in 0.1 mm, until the desk has told its own: 62 cm.
 pub const DEFAULT_BASE: u16 = 6200;
 
@@ -430,6 +448,13 @@ mod tests {
         assert_eq!(raw_from_cm(127.5, 6250), Some(6500));
         assert_eq!(raw_from_cm(62.0, 6250), None);
         assert_eq!(raw_from_cm(127.6, 6250), None);
+    }
+
+    #[test]
+    fn faults() {
+        assert_eq!(parse_fault(&[0x01, 0x00, 0x3B]), Some(Fault::Obstacle));
+        assert_eq!(parse_fault(&[]), None, "recovered");
+        assert_eq!(parse_fault(&[0x01, 0x00, 0x0A]), Some(Fault::Other("01 00 0A".into())));
     }
 
     #[test]

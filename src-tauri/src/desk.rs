@@ -1,7 +1,7 @@
 //! The Bluetooth connection to the desk. One task owns it and takes commands over a channel;
 //! the latest state is published on a watch channel.
 
-use crate::logic::{current_speed, nudge_is_fresh, memory_slots, parse_base, parse_memory, parse_sample, save_memory_command, target_bytes, user_id_command, Move, DEFAULT_BASE};
+use crate::logic::{current_speed, nudge_is_fresh, memory_slots, parse_base, parse_fault, parse_memory, parse_sample, save_memory_command, target_bytes, user_id_command, Fault, Move, DEFAULT_BASE};
 use btleplug::api::{
     Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, RetrievePeripheralsOptions,
     ScanFilter, ValueNotification, WriteType,
@@ -18,6 +18,7 @@ const fn linak(id: u16) -> Uuid {
 }
 const CONTROL: Uuid = linak(0x0001);
 const COMMAND: Uuid = linak(0x0002);
+const ERROR: Uuid = linak(0x0003);
 const DPG: Uuid = linak(0x0011);
 const POSITION: Uuid = linak(0x0021);
 const REFERENCE: Uuid = linak(0x0031);
@@ -73,11 +74,13 @@ pub struct DeskState {
     pub memory: Option<Vec<Option<u16>>>,
     /// Height of the lowest position above the floor in 0.1 mm, as the desk reports it.
     pub base: u16,
+    /// Why the last move ended early, and whether it was an automatic one; kept until the next move.
+    pub fault: Option<(Fault, bool)>,
 }
 
 #[derive(Debug)]
 pub enum Command {
-    MoveTo(u16),
+    MoveTo { target: u16, automatic: bool },
     /// One short move; the desk halts by itself unless the next one follows. `at` is when the button sent it.
     Nudge { up: bool, at: Instant },
     Stop,
@@ -99,7 +102,7 @@ pub struct Desk {
 // shortcut: only the remembered desk is used from then on; to switch desks, remove "desk_id" from the settings file.
 pub fn spawn(known: Option<String>) -> Desk {
     let (commands, rx) = mpsc::unbounded_channel();
-    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false, memory: None, base: DEFAULT_BASE });
+    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false, memory: None, base: DEFAULT_BASE, fault: None });
     tauri::async_runtime::spawn(run(rx, tx));
     Desk { commands, state }
 }
@@ -177,6 +180,7 @@ fn forget(state: &watch::Sender<DeskState>) {
         s.id = None;
         s.memory = None;
         s.base = DEFAULT_BASE;
+        s.fault = None;
     });
 }
 
@@ -248,6 +252,7 @@ async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option
 /// A move to a target height that is in progress.
 struct Moving {
     target: u16,
+    automatic: bool,
     check: Move,
     deadline: Instant,
 }
@@ -283,6 +288,9 @@ async fn serve(
     };
     if desk.subscribe(position).await.is_err() {
         return first_access_failed(&desk, commands, state, drops).await;
+    }
+    if let Some(error) = chars.get(&ERROR) {
+        let _ = desk.subscribe(error).await;
     }
     if let Some(dpg) = chars.get(&DPG) {
         let _ = desk.subscribe(dpg).await;
@@ -333,6 +341,10 @@ async fn serve(
     }
 
     let mut moving: Option<Moving> = None;
+    // After an error a held button does nothing until it is released, or it would push against the obstacle again.
+    // Only a button held right now: the next press may be the one that frees the desk.
+    let mut held_back = false;
+    let mut last_nudge: Option<Instant> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     // The tick only runs during a move; without this it would fire every missed tick at once when the next move
     // starts, and a burst of "no report yet" ends the move as stuck right away.
@@ -341,6 +353,14 @@ async fn serve(
         tokio::select! {
             n = notifications.next() => match n {
                 Some(n) if n.uuid == POSITION => sample(&n.value, &mut speed),
+                Some(n) if n.uuid == ERROR => {
+                    if let Some(fault) = parse_fault(&n.value) {
+                        // No stop here: the desk is backing off by itself, and without further commands it halts.
+                        let automatic = moving.take().is_some_and(|m| m.automatic);
+                        held_back = last_nudge.is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+                        state.send_modify(|s| s.fault = Some((fault, automatic)));
+                    }
+                }
                 Some(_) => {}
                 None => break End::Lost,
             },
@@ -350,16 +370,20 @@ async fn serve(
                 Some(_) => {}
             },
             cmd = commands.recv() => match cmd {
-                Some(Command::MoveTo(target)) => {
+                Some(Command::MoveTo { target, automatic }) => {
+                    held_back = false;
+                    state.send_modify(|s| s.fault = None);
                     stop(&desk, &chars).await;
                     write(&desk, &chars, COMMAND, &WAKE).await;
                     // The desk only accepts a target height after a stop.
                     write(&desk, &chars, COMMAND, &STOP).await;
-                    moving = Some(Moving { target, check: Move::new(target), deadline: Instant::now() + MOVE_LIMIT });
+                    moving = Some(Moving { target, automatic, check: Move::new(target), deadline: Instant::now() + MOVE_LIMIT });
                     tick.reset();
                 }
-                Some(Command::Nudge { at, .. }) if !nudge_is_fresh(at.elapsed()) => {}
+                Some(Command::Nudge { at, .. }) if held_back || !nudge_is_fresh(at.elapsed()) => {}
                 Some(Command::Nudge { up, .. }) => {
+                    last_nudge = Some(Instant::now());
+                    state.send_if_modified(|s| s.fault.take().is_some());
                     if moving.take().is_some() {
                         stop(&desk, &chars).await;
                     }
@@ -367,6 +391,8 @@ async fn serve(
                 }
                 Some(Command::Stop) => {
                     moving = None;
+                    held_back = false;
+                    last_nudge = None;
                     stop(&desk, &chars).await;
                 }
                 Some(Command::SaveMemory(writes)) => {

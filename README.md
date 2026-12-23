@@ -41,7 +41,7 @@ Click the tray or menu bar icon to open the panel.
 - **Updates:** Once a day DeskShift asks GitHub for the latest release (no data about you or the desk is sent). If there is a newer version, a notification appears; click it to open the download page. The panel also shows a button for it. Nothing is installed automatically.
 
 ## Safety
-Targets are limited to the range of the desk, about 62–127 cm. The height shown starts from the lowest height the desk itself reports. If the desk backs off from an obstacle, the move is aborted. Without ongoing commands it stops by itself. Still: keep the path clear, use at your own risk.
+Targets are limited to the range of the desk, about 62–127 cm. The height shown starts from the lowest height the desk itself reports. If the desk hits an obstacle, it backs off, the move is aborted and the panel says so; after an automatic move a notification appears as well. Without ongoing commands it stops by itself. Still: keep the path clear, use at your own risk.
 
 ## Build it yourself
 Needs [Rust](https://rustup.rs) and the Tauri CLI (`cargo install tauri-cli --version "^2" --locked`), on Linux also `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev`.

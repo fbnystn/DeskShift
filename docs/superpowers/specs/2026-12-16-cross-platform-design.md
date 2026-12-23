@@ -95,3 +95,8 @@ Split into modules and files, choice of helper crates (e.g. `zbus`, `windows`, `
 - **Typed heights** and **standing above sitting** in the panel, with small icons.
 - **Linux tray:** Tauri's `linux-ksni` backend reports left clicks with their position; the panel window runs through XWayland (`GDK_BACKEND=x11`) so it can open next to the icon.
 - **KDE idle time:** KWin on Wayland answers `GetSessionIdleTime` with `NotSupported`, so idle time comes from the Wayland protocol `ext-idle-notify`; D-Bus stays as the fallback for X11.
+
+## Changes in 2.4.0
+- **Postponing:** “Postpone by” (1–480 min, default 10) sets how long “Move later” waits. With “Postpone as often as you like” (off by default) the same move can be postponed again and again.
+- **Updates:** A newer release is announced with a system notification, once per version while the app runs. A click opens the download page; the button in the panel stays.
+- **Positions in the desk** and the **user id** that is no longer overwritten: see “Positions saved in the desk” and “Bluetooth protocol”.

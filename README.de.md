@@ -11,7 +11,7 @@
 - **Wechselt für dich:** Nach 45 min Sitzen oder 20 min Stehen fährt der Tisch auf die andere Position. Beide Zeiten sind einstellbar.
 - **Nie überraschend:** 60 s vorher erscheint eine Mitteilung. Fahr sofort oder verschiebe um 10 min, auf Wunsch auch länger und beliebig oft.
 - **Merkt, wenn du weg bist:** Ohne Tastatur- oder Mauseingabe in letzter Zeit bleibt der Tisch stehen.
-- **Ein Klick zur richtigen Höhe:** Speichere eine Sitz- und eine Stehposition oder halte „Hoch“ und „Runter“ gedrückt.
+- **Ein Klick zur richtigen Höhe:** Speichere eine Sitz- und eine Stehposition auf dem Computer oder im Tisch selbst oder halte „Hoch“ und „Runter“ gedrückt.
 - **Privat:** kein Konto, und es werden keine Daten über dich oder den Tisch gesendet.
 
 In Rust mit Tauri geschrieben. Die App spricht Englisch und Deutsch.

@@ -66,6 +66,9 @@ UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Co
 - The desk stores no names. The lowest position is sitting, the highest standing; a single one is sitting below 95 cm. This way every computer agrees without extra data. A height that would be read back differently is refused.
 - “Computer” stays the default. Switching copies nothing, but asks once if the heights differ, showing both; an empty desk is always offered this computer's heights; the heights of the computer are kept but never used for a desk whose positions are unread.
 
+## Base height (added 2026-12-23)
+`7F 81 00` reads the height of the lowest position: `01 03 01` and 2 bytes in 0.1 mm, 62.5 cm on the IDÅSEN. Raw heights above it stay the unit for saving and moving, so only the numbers shown depend on it. Without a usable reply 62 cm is assumed. It is never written.
+
 ## Checklist at the real desk (per system)
 1. Connect.
 2. Height is correct.

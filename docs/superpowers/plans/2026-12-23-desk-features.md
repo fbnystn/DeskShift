@@ -2,14 +2,14 @@
 
 **Goal:** Use what the IDÅSEN already offers over Bluetooth where it helps the user, in small steps that each stand alone.
 
-**Status:** Step 1 is implemented, the rest is a proposal. Every step is its own pull request and starts after #15 (positions in the desk) is merged.
+**Status:** Steps 1 and 2 are implemented, the rest is a proposal. Every step is its own pull request and starts after #15 (positions in the desk) is merged.
 
 ## What the desk offers
 Read from one IDÅSEN on 2026-12-23, with read requests only. Requests are `7F <id> 00` on `0011`. Replies start with `01 <length>`; `0B 00` means not supported.
 
 | Function | Reply | Used today |
 |---|---|---|
-| Errors, `0003` (read, notify) | empty at rest | no |
+| Errors, `0003` (read, notify) | empty at rest, `01 00 3B` on an obstacle | yes, since step 2 |
 | Product info `08` | `20 19 03 14 8C 01`, meaning unknown | no |
 | Clock `16` | 4 bytes that count up, probably seconds, then `53 00 00` | no |
 | Capabilities `80` | `23 01`: 3 slots, Bluetooth allowed; no one-touch drive, display or light | slots only |
@@ -30,7 +30,7 @@ The meaning of the replies comes from unofficial sources: [linak-desk-client](ht
 | Step | Benefit | Size | Open question before building |
 |---|---|---|---|
 | 1. Real base height | Correct height, also on other desks | done | The owner measured: the height shown with 62.5 cm matches |
-| 2. Say why a move stopped | No guessing after an obstacle | small to medium | Which codes does the desk send? |
+| 2. Say why a move stopped | No guessing after an obstacle | done | Observed: `01 00 3B` on an obstacle, down and up |
 | 3. Third position | One more height, and slots can be cleared | medium | Is a third height wanted? |
 | 4. Shared times | Same rhythm on every computer | medium | Can `88` be written, and what does the handset do with it? |
 
@@ -51,11 +51,11 @@ Steps 1 and 2 are recommended. Steps 3 and 4 only if the owner wants them.
 ## Step 2: say why a move stopped
 **Result:** After an obstacle the panel says so, instead of the desk just standing somewhere else.
 
-- [ ] Observe first: subscribe to `0003` and only log. The owner blocks a slow downward move with something soft (a foam block, never a hand), stays at "Stop", and notes code and behaviour. Repeat upwards if safe. Without a code, stop here.
-- [ ] `logic.rs`: turn the observed codes into "obstacle" or "unknown error"; no guessed meanings. Test with the recorded bytes.
-- [ ] `desk.rs`: an error ends the move and sends stop, like today's back-off check, which stays as the second safeguard.
-- [ ] Panel: a message until the next move, also spoken by the live region. For an automatic move also a system notification, since the panel is closed then.
-- [ ] Texts in English and German, both READMEs ("Safety").
+- [x] Observe first: subscribe to `0003` and only log. The owner blocks a slow downward move with something soft (a foam block, never a hand), stays at "Stop", and notes code and behaviour. Result: `01 00 3B` down and up, 1 to 4 cm of backing off, then an empty value within 2 s.
+- [x] `logic.rs`: turn the observed codes into "obstacle" or "unknown error"; no guessed meanings. Test with the recorded bytes.
+- [x] `desk.rs`: an error ends the move. It sends no stop, unlike first planned: that could cut the desk's own backing off short. The back-off check stays as the second safeguard.
+- [x] Panel: a message until the next move, also spoken by the live region. For an automatic move also a system notification, since the panel is closed then.
+- [x] Texts in English and German, both READMEs ("Safety").
 
 **Decisions:** Never repeat a move by itself after an error. An error only ever stops the desk.
 

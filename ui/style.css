@@ -118,6 +118,8 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--rule); margin: 2px 0; }
 
 /* Warning before an automatic move */
 .warning { padding: 10px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-edge); border-left-width: 4px; }
+/* A message without buttons is the box itself. */
+p.warning { font-weight: 600; }
 .warning p { margin: 0 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .warning .row { flex-wrap: wrap; align-items: center; }
 .warning .hint { text-align: left; color: var(--text); }

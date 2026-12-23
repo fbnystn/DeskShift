@@ -25,9 +25,10 @@ function render(s) {
   last = s;
   if (before) {
     if (s.warning && !before.warning) announce(s.warning);
+    if (s.fault && !before.fault) announce(s.fault);
     if (s.ready !== before.ready) announce(s.ready ? t('Connected') : s.status);
     // The height is spoken once the desk has rested for a moment, not on every centimetre of a move.
-    if (s.height !== before.height && s.ready && s.countdown == null) {
+    if (s.height !== before.height && s.ready && s.countdown == null && !s.fault) {
       clearTimeout(heightTimer);
       heightTimer = setTimeout(() => announce(s.height), 1500);
     }
@@ -67,6 +68,8 @@ function render(s) {
   $('missing').hidden = !!(s.sitting && s.standing);
   $('notice').hidden = !s.notice;
   $('notice').textContent = s.notice ?? '';
+  $('fault').hidden = !s.fault;
+  $('fault').textContent = s.fault ?? '';
   $('warning').hidden = !s.warning;
   $('warning-text').textContent = s.warning ?? '';
   $('move-later').hidden = !s.can_postpone;

@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, We
 #[cfg(not(target_os = "linux"))]
 use tauri_plugin_positioner::{Position, WindowExt};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_notification::NotificationExt;
 use tokio::sync::{mpsc, watch};
 
 pub struct AppState {
@@ -73,6 +74,8 @@ struct UiState {
     postpone_minutes: u32,
     postpone_unlimited: bool,
     notice: Option<String>,
+    /// Why the last move ended early.
+    fault: Option<String>,
     countdown: Option<u32>,
     warning: Option<String>,
     can_postpone: bool,
@@ -144,6 +147,7 @@ impl AppState {
             warning_seconds: s.warning_seconds,
             postpone_minutes: s.postpone_minutes,
             postpone_unlimited: s.postpone_unlimited,
+            fault: desk.fault.as_ref().map(|(fault, _)| fault_text(fault)),
             notice: view.notice.map(|n| i18n::t(n).into()),
             countdown: view.countdown,
             warning: view.warning,
@@ -186,6 +190,13 @@ impl AppState {
         if let Err(e) = settings::save(&self.settings_path, &s) {
             eprintln!("DeskShift: saving settings failed: {e}");
         }
+    }
+}
+
+fn fault_text(fault: &logic::Fault) -> String {
+    match fault {
+        logic::Fault::Obstacle => i18n::t("The desk hit an obstacle and stopped. Clear the path before you move it again.").into(),
+        logic::Fault::Other(code) => i18n::t("The desk reported an error and stopped ({code})").replace("{code}", code),
     }
 }
 
@@ -243,7 +254,7 @@ fn strings() -> HashMap<&'static str, &'static str> {
 fn move_to_preset(which: String, state: State<AppState>) {
     let (sitting, standing) = state.settings.lock().unwrap().heights(state.desk.borrow().memory.as_deref());
     if let Some(h) = if which == "sit" { sitting } else { standing } {
-        state.send(Command::MoveTo(h));
+        state.send(Command::MoveTo { target: h, automatic: false });
     }
 }
 
@@ -258,7 +269,7 @@ fn nudge(up: bool, window: tauri::WebviewWindow, state: State<AppState>) {
 #[tauri::command]
 fn move_by(delta: i32, state: State<AppState>) {
     if let Some(h) = state.height() {
-        state.send(Command::MoveTo(logic::shifted(h, delta)));
+        state.send(Command::MoveTo { target: logic::shifted(h, delta), automatic: false });
     }
 }
 
@@ -546,6 +557,7 @@ fn main() {
             update::start(app.handle().clone());
             let handle = app.handle().clone();
             let mut known = handle.state::<AppState>().settings.lock().unwrap().desk_id.clone();
+            let mut had_fault = false;
             tauri::async_runtime::spawn(async move {
                 publish(&handle);
                 while changes.changed().await.is_ok() {
@@ -557,6 +569,13 @@ fn main() {
                         state.change_settings(|s| s.desk_id = desk.id.clone());
                     }
                     known = desk.id.clone();
+                    // Nobody has the panel open during an automatic move.
+                    if let Some((fault, true)) = desk.fault.as_ref().filter(|_| !had_fault) {
+                        if let Err(e) = handle.notification().builder().title("DeskShift").body(fault_text(fault)).show() {
+                            eprintln!("DeskShift: notification failed: {e}");
+                        }
+                    }
+                    had_fault = desk.fault.is_some();
                     publish(&handle);
                 }
             });

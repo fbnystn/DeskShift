@@ -45,6 +45,8 @@ const STRINGS: &[(&str, &str)] = &[
     ("Download version {version}", "Version {version} herunterladen"),
     ("Version {version} is available. Click to download it.", "Version {version} ist verfügbar. Zum Herunterladen klicken."),
     ("Desk moves to {target} in {seconds} s", "In {seconds} s fährt der Tisch auf {target}"),
+    ("The desk hit an obstacle and stopped. Clear the path before you move it again.", "Der Tisch ist auf ein Hindernis gestoßen und hat angehalten. Mach den Weg frei, bevor du ihn wieder fährst."),
+    ("The desk reported an error and stopped ({code})", "Der Tisch hat einen Fehler gemeldet und angehalten ({code})"),
     ("Move now", "Jetzt fahren"),
     ("Next switch: {target} at {time} (in {minutes} min)", "Nächster Wechsel: {target} um {time} (in {minutes} min)"),
     ("Click to move now or later", "Klicken, um jetzt oder später zu fahren"),

@@ -54,7 +54,7 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>, idle_unavailable: bool) {
             auto.postpone_secs = settings.postpone_minutes as f64 * 60.0;
             auto.postpone_unlimited = settings.postpone_unlimited;
             if let Some(target) = auto.update(now, height, idle) {
-                state.send(Command::MoveTo(target));
+                state.send(Command::MoveTo { target, automatic: true });
             }
             if idle_unavailable {
                 view.notice = Some("Automatic switching needs idle detection, which is not available here");

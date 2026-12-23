@@ -62,8 +62,8 @@ struct UiState {
     store_on_desk: bool,
     /// Whether the connected desk's saved positions could be read.
     desk_memory: bool,
-    /// The button text for copying this computer's heights to the desk, if that would change anything.
-    copy_to_desk: Option<String>,
+    /// Set while the panel asks whether to overwrite the desk's heights with this computer's.
+    copy_offer: Option<CopyOffer>,
     auto: bool,
     sit_minutes: u32,
     stand_minutes: u32,
@@ -81,6 +81,21 @@ struct UiState {
     /// Whether the system starts DeskShift at login.
     autostart: bool,
     ask_autostart: bool,
+}
+
+#[derive(Serialize, Clone)]
+struct CopyOffer {
+    /// Nothing is saved in the desk yet, so nothing would be overwritten.
+    empty: bool,
+    rows: Vec<CopyRow>,
+}
+
+#[derive(Serialize, Clone)]
+struct CopyRow {
+    name: &'static str,
+    desk: Option<String>,
+    computer: String,
+    same: bool,
 }
 
 impl AppState {
@@ -116,7 +131,7 @@ impl AppState {
             standing_cm: standing.map(|h| 62.0 + h as f64 / 100.0),
             store_on_desk: s.store_on_desk,
             desk_memory: desk.memory.is_some(),
-            copy_to_desk: copy_text(&s, desk.memory.as_deref()),
+            copy_offer: copy_offer(&s, desk.memory.as_deref()),
             auto: s.auto,
             sit_minutes: s.sit_minutes,
             stand_minutes: s.stand_minutes,
@@ -136,10 +151,14 @@ impl AppState {
     }
 
     /// Saves the given heights where the user keeps them. False if the desk could not hold them as sitting and standing.
+    /// Clears the question about the computer's heights: whoever saves a height in the desk has decided.
     fn save_heights(&self, sit: Option<u16>, stand: Option<u16>, app: &AppHandle) -> bool {
         let saved = if self.settings.lock().unwrap().store_on_desk {
             let writes = logic::memory_writes(self.desk.borrow().memory.as_deref().unwrap_or_default(), sit, stand);
             let possible = writes.is_some();
+            if possible && sit.or(stand).is_some() {
+                self.change_settings(|s| s.ask_copy = false);
+            }
             if let Some(writes) = writes.filter(|w| !w.is_empty()) {
                 self.send(Command::SaveMemory(writes));
             }
@@ -164,20 +183,17 @@ impl AppState {
     }
 }
 
-/// The button text for copying this computer's heights to the desk; `None` if there is nothing to copy.
-fn copy_text(s: &settings::Settings, memory: Option<&[Option<u16>]>) -> Option<String> {
-    let memory = memory.filter(|_| s.store_on_desk)?;
+/// What the question about this computer's heights shows; `None` if there is nothing to ask.
+fn copy_offer(s: &settings::Settings, memory: Option<&[Option<u16>]>) -> Option<CopyOffer> {
+    let memory = memory.filter(|_| s.asks_to_copy(memory))?;
     let (sit, stand) = logic::memory_heights(memory);
-    if s.sitting.or(sit) == sit && s.standing.or(stand) == stand {
-        return None;
-    }
-    let heights: Vec<String> = [s.sitting, s.standing].into_iter().flatten().map(logic::centimeters).collect();
-    let text = if memory.iter().all(|h| h.is_none()) {
-        "Copy this computer’s heights to the desk ({heights})"
-    } else {
-        "Overwrite with this computer’s heights ({heights})"
+    let row = |name, desk: Option<u16>, computer: Option<u16>| {
+        computer.map(|c| CopyRow { name: i18n::t(name), desk: desk.map(logic::centimeters), computer: logic::centimeters(c), same: desk == computer })
     };
-    Some(i18n::t(text).replace("{heights}", &heights.join(" / ")))
+    Some(CopyOffer {
+        empty: memory.iter().all(|h| h.is_none()),
+        rows: [row("Stand", stand, s.standing), row("Sit", sit, s.sitting)].into_iter().flatten().collect(),
+    })
 }
 
 /// Sends the current state to the panel and updates the tray text.
@@ -251,7 +267,11 @@ fn reconnect(state: State<AppState>) {
 
 #[tauri::command]
 fn forget_desk(app: AppHandle, state: State<AppState>) {
-    state.change_settings(|s| s.desk_id = None);
+    state.change_settings(|s| {
+        s.desk_id = None;
+        // The next desk may hold other heights.
+        s.ask_copy = true;
+    });
     state.send(Command::Forget);
     publish(&app);
 }
@@ -272,7 +292,17 @@ fn set_preset_cm(which: String, cm: f64, app: AppHandle, state: State<AppState>)
 /// Whether the heights are kept in the desk or on this computer. Nothing is copied by switching.
 #[tauri::command]
 fn set_store_on_desk(enabled: bool, app: AppHandle, state: State<AppState>) {
-    state.change_settings(|s| s.store_on_desk = enabled);
+    state.change_settings(|s| {
+        s.store_on_desk = enabled;
+        s.ask_copy = enabled;
+    });
+    publish(&app);
+}
+
+/// The user keeps the desk's heights, so the panel stops asking.
+#[tauri::command]
+fn keep_desk_heights(app: AppHandle, state: State<AppState>) {
+    state.change_settings(|s| s.ask_copy = false);
     publish(&app);
 }
 
@@ -434,7 +464,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_store_on_desk, copy_to_desk, set_auto, set_autostart, move_now, postpone, open_releases, quit
+            get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_store_on_desk, copy_to_desk, keep_desk_heights, set_auto, set_autostart, move_now, postpone, open_releases, quit
         ])
         .on_window_event(|window, event| {
             // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,

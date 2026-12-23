@@ -64,7 +64,7 @@ UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Co
 ## Positions saved in the desk (added 2026-12-23)
 - Requests go to `0011` and are answered there as notifications. `7F 80 00` reads the capabilities (the low 3 bits of the first data byte are the number of slots, 3 on the IDÅSEN). `7F 89+slot 00` reads a slot: `01 05 00 …` is empty, `01 07 01`, height (2 bytes, as in `0021`) and 4 more bytes is set. `7F 89+slot 80 01`, height, `00 00 00 00` writes it. Tested on the IDÅSEN; the positions survive a reconnect.
 - The desk stores no names. The lowest position is sitting, the highest standing; a single one is sitting below 95 cm. This way every computer agrees without extra data. A height that would be read back differently is refused.
-- “Computer” stays the default. Switching copies nothing; the heights of the computer are kept but never used for a desk whose positions are unread.
+- “Computer” stays the default. Switching copies nothing, but asks once if the heights differ, showing both; an empty desk is always offered this computer's heights; the heights of the computer are kept but never used for a desk whose positions are unread.
 
 ## Checklist at the real desk (per system)
 1. Connect.

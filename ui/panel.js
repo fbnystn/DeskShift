@@ -48,8 +48,7 @@ function render(s) {
   $('go-stand').disabled = !s.standing;
   $('store-row').hidden = !s.desk_memory && !s.store_on_desk;
   $('store').value = s.store_on_desk ? 'desk' : 'computer';
-  $('copy-to-desk').hidden = !s.copy_to_desk;
-  $('copy-to-desk').textContent = s.copy_to_desk ?? '';
+  renderCopy(s.ready ? s.copy_offer : null);
   $('no-memory').hidden = !(s.ready && s.store_on_desk && !s.desk_memory);
   $('auto').checked = s.auto;
   $('auto-settings').hidden = !s.auto;
@@ -81,15 +80,41 @@ function render(s) {
   fit();
 }
 
+/** Asks whether this computer's heights should replace the desk's, showing what would change. */
+function renderCopy(offer) {
+  const appears = $('copy').hidden && offer;
+  $('copy').hidden = !offer;
+  if (!offer) return;
+  $('copy-title').textContent = t(offer.empty ? 'No heights are saved in the desk yet' : 'The desk and this computer have different heights');
+  $('copy-to-desk').textContent = t(offer.empty ? 'Copy heights to the desk' : 'Overwrite heights in the desk');
+  $('keep-desk').hidden = offer.empty;
+  $('copy-rows').replaceChildren(...offer.rows.map((r) => {
+    const row = document.createElement('tr');
+    const cell = (tag, text, name) => {
+      const el = row.appendChild(document.createElement(tag));
+      el.textContent = text;
+      el.className = name;
+      return el;
+    };
+    cell('th', r.name, '').scope = 'row';
+    cell('td', r.desk ?? t('empty'), 'old');
+    cell('td', r.same ? '' : '→', 'arrow').ariaHidden = 'true';
+    cell('td', r.computer, r.same ? 'same' : 'new');
+    return row;
+  }));
+  if (appears) announce($('copy-title').textContent);
+}
+
 /** Runs a command that saves heights and says so if the desk could not hold them. */
 let refusedTimer = null;
 async function saveHeights(command, args) {
   const saved = await invoke(command, args);
   $('refused').hidden = saved;
   clearTimeout(refusedTimer);
-  if (saved) return;
+  if (saved) return saved;
   announce($('refused').textContent);
   refusedTimer = setTimeout(() => { $('refused').hidden = true; }, 10000);
+  return saved;
 }
 
 function fit() {
@@ -166,7 +191,9 @@ async function start() {
   $('stand-cm').onchange = () => saveHeights('set_preset_cm', { which: 'stand', cm: Number($('stand-cm').value) });
   $('save-stand').onclick = () => saveHeights('save_preset', { which: 'stand' });
   $('store').onchange = () => invoke('set_store_on_desk', { enabled: $('store').value === 'desk' });
-  $('copy-to-desk').onclick = () => saveHeights('copy_to_desk');
+  // The question disappears once answered, so the keyboard focus goes back to the choice that raised it.
+  $('copy-to-desk').onclick = async () => { if (await saveHeights('copy_to_desk')) $('store').focus(); };
+  $('keep-desk').onclick = () => { $('store').focus(); invoke('keep_desk_heights'); };
   $('stop').onclick = () => invoke('stop');
   $('move-now').onclick = () => invoke('move_now');
   $('move-later').onclick = () => invoke('postpone');

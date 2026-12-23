@@ -50,7 +50,16 @@
         <button id="save-sit" class="icon" aria-label=""><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
       </div>
       <label id="store-row" class="minutes" hidden><span class="label" data-t="Save positions:"></span><select id="store"><option value="computer" data-t="Computer"></option><option value="desk" data-t="Desk"></option></select></label>
-      <button id="copy-to-desk" hidden></button>
+      <!-- Right below the choice that raises the question. The table shows what would change before anything does. -->
+      <section id="copy" class="ask decide" aria-labelledby="copy-title" hidden>
+        <p id="copy-title"></p>
+        <table>
+          <thead><tr><td></td><th scope="col" data-t="Desk"></th><td></td><th scope="col" data-t="Computer"></th></tr></thead>
+          <tbody id="copy-rows"></tbody>
+        </table>
+        <button id="copy-to-desk" class="primary"></button>
+        <button id="keep-desk" data-t="Keep heights in the desk"></button>
+      </section>
       <p id="no-memory" class="hint" data-t="This desk’s saved positions cannot be read" hidden></p>
       <p id="refused" class="hint" data-t="Not saved: in the desk, the lowest position is sitting and the highest is standing" hidden></p>
       <div class="row">

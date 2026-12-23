@@ -125,6 +125,18 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--rule); margin: 2px 0; }
 .ask { padding: 10px; border-radius: 8px; background: var(--control); border: 1px solid var(--rule); }
 .ask p { margin: 0 0 8px; }
 .ask button { flex: 1; }
+/* A question about overwriting something: the edge of the warning, in the accent colour, since nothing moves. */
+.decide { display: flex; flex-direction: column; gap: 6px; border-color: var(--accent); border-left-width: 4px; }
+.decide p { margin: 0; font-weight: 600; }
+.decide table { width: 100%; margin: 2px 0 4px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.decide th, .decide td { padding: 2px 0; font-weight: 400; text-align: right; }
+.decide tbody th { text-align: left; }
+.decide thead th, .decide .old, .decide .arrow { color: var(--muted); }
+.decide .arrow { text-align: center; }
+.decide .new { font-weight: 600; }
+.decide .same { font-weight: 400; color: var(--muted); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.primary:active:not(:disabled) { background: var(--accent); filter: brightness(0.88); }
 .offline { display: flex; flex-direction: column; gap: 8px; }
 
 @media (prefers-reduced-motion: reduce) {

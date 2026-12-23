@@ -2,7 +2,7 @@
 
 **Goal:** Use what the IDÅSEN already offers over Bluetooth where it helps the user, in small steps that each stand alone.
 
-**Status:** Steps 1 and 2 are implemented, the rest is a proposal. Every step is its own pull request and starts after #15 (positions in the desk) is merged.
+**Status:** Steps 1 and 2 are implemented, the rest is a proposal. Every step is its own pull request.
 
 ## What the desk offers
 Read from one IDÅSEN on 2026-12-23, with read requests only. Requests are `7F <id> 00` on `0011`. Replies start with `01 <length>`; `0B 00` means not supported.

@@ -1,7 +1,7 @@
 //! The Bluetooth connection to the desk. One task owns it and takes commands over a channel;
 //! the latest state is published on a watch channel.
 
-use crate::logic::{current_speed, nudge_is_fresh, memory_slots, parse_memory, parse_sample, save_memory_command, target_bytes, user_id_command, Move};
+use crate::logic::{current_speed, nudge_is_fresh, memory_slots, parse_base, parse_memory, parse_sample, save_memory_command, target_bytes, user_id_command, Move, DEFAULT_BASE};
 use btleplug::api::{
     Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, RetrievePeripheralsOptions,
     ScanFilter, ValueNotification, WriteType,
@@ -71,6 +71,8 @@ pub struct DeskState {
     pub moving: bool,
     /// The positions saved in the desk, one per slot; `None` until read or if the desk has none.
     pub memory: Option<Vec<Option<u16>>>,
+    /// Height of the lowest position above the floor in 0.1 mm, as the desk reports it.
+    pub base: u16,
 }
 
 #[derive(Debug)]
@@ -97,7 +99,7 @@ pub struct Desk {
 // shortcut: only the remembered desk is used from then on; to switch desks, remove "desk_id" from the settings file.
 pub fn spawn(known: Option<String>) -> Desk {
     let (commands, rx) = mpsc::unbounded_channel();
-    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false, memory: None });
+    let (tx, state) = watch::channel(DeskState { id: known, height: None, status: Status::Starting, moving: false, memory: None, base: DEFAULT_BASE });
     tauri::async_runtime::spawn(run(rx, tx));
     Desk { commands, state }
 }
@@ -174,6 +176,7 @@ fn forget(state: &watch::Sender<DeskState>) {
     state.send_modify(|s| {
         s.id = None;
         s.memory = None;
+        s.base = DEFAULT_BASE;
     });
 }
 
@@ -290,6 +293,10 @@ async fn serve(
             Some(reply) => {
                 if let Some(command) = user_id_command(&reply) {
                     ask(&desk, &chars, &mut notifications, &mut ignore, &command).await;
+                }
+                let base = ask(&desk, &chars, &mut notifications, &mut ignore, &[0x7F, 0x81, 0x00]).await;
+                if let Some(base) = base.and_then(|reply| parse_base(&reply)) {
+                    state.send_modify(|s| s.base = base);
                 }
                 if let Some(memory) = read_memory(&desk, &chars, &mut notifications, &mut ignore).await {
                     state.send_modify(|s| s.memory = Some(memory));

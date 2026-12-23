@@ -1,5 +1,5 @@
 //! Pure desk logic: protocol values, when a move is over, and the automatic switch.
-//! Heights are raw desk values: 0.1 mm above the lowest position (62 cm).
+//! Heights are raw desk values: 0.1 mm above the lowest position. The base height of that position comes from the desk.
 
 pub const HEIGHT_MAX: u16 = 6500;
 /// 20 cm; anything less is a correction and does not restart the timer.
@@ -8,8 +8,24 @@ const AWAY: f64 = 180.0;
 /// Idle time after which this computer lets go of the desk so another one can connect.
 const RELEASE_AFTER: f64 = 300.0;
 
-pub fn centimeters(raw: u16) -> String {
-    format!("{} cm", (62.0 + raw as f64 / 100.0).round() as i32)
+/// Height of the lowest position above the floor in 0.1 mm, until the desk has told its own: 62 cm.
+pub const DEFAULT_BASE: u16 = 6200;
+
+/// The base height from the desk's reply; `None` if it has none. "Not set" is 32769, so anything above 2.5 m is no height.
+pub fn parse_base(reply: &[u8]) -> Option<u16> {
+    match reply {
+        [0x01, _, 0x01, low, high, ..] => Some(u16::from_le_bytes([*low, *high])).filter(|b| (1..=25000).contains(b)),
+        _ => None,
+    }
+}
+
+/// Exact height above the floor in centimetres.
+pub fn exact_cm(raw: u16, base: u16) -> f64 {
+    (base as f64 + raw as f64) / 100.0
+}
+
+pub fn centimeters(raw: u16, base: u16) -> String {
+    format!("{} cm", exact_cm(raw, base).round() as i32)
 }
 
 /// Height and speed from the desk's position characteristic.
@@ -261,10 +277,10 @@ pub fn keep_connection(idle: Option<f64>, moving: bool) -> bool {
 }
 
 /// Menu bar and tooltip text: the countdown while a warning runs, else the height.
-pub fn tray_text(height: Option<u16>, countdown: Option<u32>) -> String {
+pub fn tray_text(height: Option<&str>, countdown: Option<u32>) -> String {
     match (countdown, height) {
         (Some(s), _) => format!("↕ {}:{:02}", s / 60, s % 60),
-        (None, Some(h)) => format!("↕ {}", centimeters(h)),
+        (None, Some(h)) => format!("↕ {h}"),
         (None, None) => "↕ –".into(),
     }
 }
@@ -312,9 +328,10 @@ pub fn current_speed(last_speed: i16, since_report: std::time::Duration) -> i16 
     if since_report < std::time::Duration::from_millis(300) { last_speed } else { 0 }
 }
 
-/// A height typed in by the user in centimetres, as a raw desk value; `None` outside the desk's 62–127 cm.
-pub fn raw_from_cm(cm: f64) -> Option<u16> {
-    (62.0..=127.0).contains(&cm).then(|| ((cm - 62.0) * 100.0).round() as u16)
+/// A height typed in by the user in centimetres, as a raw desk value; `None` outside the desk's range.
+pub fn raw_from_cm(cm: f64, base: u16) -> Option<u16> {
+    let raw = (cm * 100.0 - base as f64).round();
+    (0.0..=HEIGHT_MAX as f64).contains(&raw).then_some(raw as u16)
 }
 
 /// Whether a desk id reported by the Bluetooth task is new and should be saved. Only a change counts, so a desk
@@ -402,13 +419,26 @@ mod tests {
 
     #[test]
     fn typed_heights() {
-        assert_eq!(raw_from_cm(62.0), Some(0));
-        assert_eq!(raw_from_cm(74.0), Some(1200));
-        assert_eq!(raw_from_cm(112.5), Some(5050));
-        assert_eq!(raw_from_cm(127.0), Some(6500));
-        assert_eq!(raw_from_cm(61.9), None);
-        assert_eq!(raw_from_cm(127.1), None);
-        assert_eq!(raw_from_cm(f64::NAN), None);
+        assert_eq!(raw_from_cm(62.0, DEFAULT_BASE), Some(0));
+        assert_eq!(raw_from_cm(74.0, DEFAULT_BASE), Some(1200));
+        assert_eq!(raw_from_cm(112.5, DEFAULT_BASE), Some(5050));
+        assert_eq!(raw_from_cm(127.0, DEFAULT_BASE), Some(6500));
+        assert_eq!(raw_from_cm(61.9, DEFAULT_BASE), None);
+        assert_eq!(raw_from_cm(127.1, DEFAULT_BASE), None);
+        assert_eq!(raw_from_cm(f64::NAN, DEFAULT_BASE), None);
+        assert_eq!(raw_from_cm(62.5, 6250), Some(0));
+        assert_eq!(raw_from_cm(127.5, 6250), Some(6500));
+        assert_eq!(raw_from_cm(62.0, 6250), None);
+        assert_eq!(raw_from_cm(127.6, 6250), None);
+    }
+
+    #[test]
+    fn base_height_from_the_desk() {
+        assert_eq!(parse_base(&[0x01, 0x03, 0x01, 0x6A, 0x18]), Some(6250), "IDÅSEN");
+        assert_eq!(parse_base(&[0x01, 0x03, 0x01, 0x01, 0x80]), None, "not set");
+        assert_eq!(parse_base(&[0x01, 0x03, 0x01, 0x00, 0x00]), None);
+        assert_eq!(parse_base(&[0x0B, 0x00]), None, "not supported");
+        assert_eq!(parse_base(&[]), None);
     }
 
     #[test]
@@ -455,13 +485,13 @@ mod tests {
 
     #[test]
     fn tray_text_shows_height() {
-        assert_eq!(tray_text(Some(1200), None), "↕ 74 cm");
+        assert_eq!(tray_text(Some("74 cm"), None), "↕ 74 cm");
         assert_eq!(tray_text(None, None), "↕ –");
     }
 
     #[test]
     fn tray_text_shows_countdown() {
-        assert_eq!(tray_text(Some(1200), Some(59)), "↕ 0:59");
+        assert_eq!(tray_text(Some("74 cm"), Some(59)), "↕ 0:59");
         assert_eq!(tray_text(None, Some(60)), "↕ 1:00");
     }
 
@@ -474,8 +504,10 @@ mod tests {
 
     #[test]
     fn centimeters_range() {
-        assert_eq!(centimeters(0), "62 cm");
-        assert_eq!(centimeters(6500), "127 cm");
+        assert_eq!(centimeters(0, DEFAULT_BASE), "62 cm");
+        assert_eq!(centimeters(6500, DEFAULT_BASE), "127 cm");
+        assert_eq!(centimeters(5505, 6250), "118 cm");
+        assert_eq!(exact_cm(1496, 6250), 77.46);
     }
 
     #[test]

@@ -13,10 +13,10 @@ function announce(text) {
   requestAnimationFrame(() => { $('announce').textContent = text; });
 }
 
-/** Places a gauge mark at `cm` between the desk's lowest (62 cm) and highest (127 cm) position. */
-function place(mark, cm) {
+/** Places a gauge mark at `cm` between the desk's lowest and highest position. */
+function place(mark, cm, s) {
   mark.hidden = cm == null || Number.isNaN(cm);
-  if (!mark.hidden) mark.style.left = `${Math.min(100, Math.max(0, (cm - 62) / 65 * 100))}%`;
+  if (!mark.hidden) mark.style.left = `${Math.min(100, Math.max(0, (cm - s.lowest_cm) / (s.highest_cm - s.lowest_cm) * 100))}%`;
 }
 
 let heightTimer = null;
@@ -33,14 +33,18 @@ function render(s) {
     }
   }
   $('gauge').hidden = s.height == null;
-  place($('mark-now'), parseFloat(s.height));
-  place($('mark-sit'), s.sitting_cm);
-  place($('mark-stand'), s.standing_cm);
+  place($('mark-now'), parseFloat(s.height), s);
+  place($('mark-sit'), s.sitting_cm, s);
+  place($('mark-stand'), s.standing_cm, s);
   $('height').textContent = s.countdown != null ? `${s.height ?? '–'} · ${Math.floor(s.countdown / 60)}:${String(s.countdown % 60).padStart(2, '0')}` : (s.height ?? '–');
   $('offline').hidden = s.ready;
   $('forget').hidden = !s.paired;
   $('status').textContent = s.status;
   $('controls').disabled = !s.ready;
+  for (const id of ['sit-cm', 'stand-cm']) {
+    $(id).min = s.lowest_cm;
+    $(id).max = s.highest_cm;
+  }
   // Don't overwrite a height the user is typing.
   if (document.activeElement !== $('sit-cm')) $('sit-cm').value = s.sitting_cm != null ? +s.sitting_cm.toFixed(1) : '';
   if (document.activeElement !== $('stand-cm')) $('stand-cm').value = s.standing_cm != null ? +s.standing_cm.toFixed(1) : '';

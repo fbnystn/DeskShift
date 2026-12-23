@@ -56,7 +56,9 @@ struct UiState {
     paired: bool,
     sitting: Option<String>,
     standing: Option<String>,
-    /// Exact heights for the input fields, in centimetres.
+    /// The desk's range and exact heights for the input fields, in centimetres.
+    lowest_cm: f64,
+    highest_cm: f64,
     sitting_cm: Option<f64>,
     standing_cm: Option<f64>,
     store_on_desk: bool,
@@ -112,10 +114,12 @@ impl AppState {
         let s = self.settings.lock().unwrap().clone();
         let view = self.view.lock().unwrap().clone();
         let (sitting, standing) = s.heights(desk.memory.as_deref());
+        let text = |h| logic::centimeters(h, desk.base);
+        let exact = |h| logic::exact_cm(h, desk.base);
         // Asked each time: the user can also change it in the system's settings.
         let autostart = app.autolaunch().is_enabled().unwrap_or(false);
         UiState {
-            height: desk.height.map(logic::centimeters),
+            height: desk.height.map(text),
             // Without a remembered desk, searching only finds one in pairing mode.
             status: i18n::t(if desk.status == Status::Searching && s.desk_id.is_none() {
                 "Hold the Bluetooth button on the desk until it blinks"
@@ -125,13 +129,15 @@ impl AppState {
             .into(),
             ready: desk.status == Status::Connected && desk.height.is_some(),
             paired: s.desk_id.is_some(),
-            sitting: sitting.map(logic::centimeters),
-            standing: standing.map(logic::centimeters),
-            sitting_cm: sitting.map(|h| 62.0 + h as f64 / 100.0),
-            standing_cm: standing.map(|h| 62.0 + h as f64 / 100.0),
+            sitting: sitting.map(text),
+            standing: standing.map(text),
+            sitting_cm: sitting.map(exact),
+            standing_cm: standing.map(exact),
+            lowest_cm: exact(0),
+            highest_cm: exact(logic::HEIGHT_MAX),
             store_on_desk: s.store_on_desk,
             desk_memory: desk.memory.is_some(),
-            copy_offer: copy_offer(&s, desk.memory.as_deref()),
+            copy_offer: copy_offer(&s, desk.memory.as_deref(), desk.base),
             auto: s.auto,
             sit_minutes: s.sit_minutes,
             stand_minutes: s.stand_minutes,
@@ -184,11 +190,12 @@ impl AppState {
 }
 
 /// What the question about this computer's heights shows; `None` if there is nothing to ask.
-fn copy_offer(s: &settings::Settings, memory: Option<&[Option<u16>]>) -> Option<CopyOffer> {
+fn copy_offer(s: &settings::Settings, memory: Option<&[Option<u16>]>, base: u16) -> Option<CopyOffer> {
+    let text = |h| logic::centimeters(h, base);
     let memory = memory.filter(|_| s.asks_to_copy(memory))?;
     let (sit, stand) = logic::memory_heights(memory);
     let row = |name, desk: Option<u16>, computer: Option<u16>| {
-        computer.map(|c| CopyRow { name: i18n::t(name), desk: desk.map(logic::centimeters), computer: logic::centimeters(c), same: desk == computer })
+        computer.map(|c| CopyRow { name: i18n::t(name), desk: desk.map(text), computer: text(c), same: desk == computer })
     };
     Some(CopyOffer {
         empty: memory.iter().all(|h| h.is_none()),
@@ -201,7 +208,7 @@ pub fn publish(app: &AppHandle) {
     let state = app.state::<AppState>();
     let ui = state.ui(app);
     if let Some(tray) = app.tray_by_id("main") {
-        let text = logic::tray_text(state.height(), ui.countdown);
+        let text = logic::tray_text(ui.height.as_deref(), ui.countdown);
         let _ = tray.set_tooltip(Some(&text));
         #[cfg(not(target_os = "windows"))]
         let _ = tray.set_title(Some(&text));
@@ -285,7 +292,7 @@ fn save_preset(which: String, app: AppHandle, state: State<AppState>) -> bool {
 /// A sitting or standing height typed in by hand; out-of-range values are ignored and the panel shows the old one again.
 #[tauri::command]
 fn set_preset_cm(which: String, cm: f64, app: AppHandle, state: State<AppState>) -> bool {
-    let h = logic::raw_from_cm(cm);
+    let h = logic::raw_from_cm(cm, state.desk.borrow().base);
     state.save_heights(h.filter(|_| which == "sit"), h.filter(|_| which != "sit"), &app)
 }
 

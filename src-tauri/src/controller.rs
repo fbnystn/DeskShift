@@ -25,9 +25,9 @@ pub fn now() -> f64 {
 }
 
 /// The desk name and height the warning names, e.g. "Stand (112 cm)".
-fn target_name(auto: &AutoSwitch, target: u16) -> String {
+fn target_name(auto: &AutoSwitch, target: u16, base: u16) -> String {
     let name = if Some(target) == auto.standing { i18n::t("Stand") } else { i18n::t("Sit") };
-    format!("{name} ({})", logic::centimeters(target))
+    format!("{name} ({})", logic::centimeters(target, base))
 }
 
 fn step(app: &AppHandle, now: f64, idle: Option<f64>, idle_unavailable: bool) {
@@ -67,7 +67,7 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>, idle_unavailable: bool) {
     view.countdown = auto.warning_ends().map(|ends| logic::seconds_left(ends, now));
     let warning_text = desk.height.and_then(|h| auto.target_for(h)).map(|target| {
         i18n::t("Desk moves to {target} in {seconds} s")
-            .replace("{target}", &target_name(&auto, target))
+            .replace("{target}", &target_name(&auto, target, desk.base))
             .replace("{seconds}", &view.countdown.unwrap_or(0).to_string())
     });
     let can_postpone = auto.can_postpone();

@@ -46,12 +46,18 @@ function render(s) {
   if (document.activeElement !== $('stand-cm')) $('stand-cm').value = s.standing_cm != null ? +s.standing_cm.toFixed(1) : '';
   $('go-sit').disabled = !s.sitting;
   $('go-stand').disabled = !s.standing;
+  $('store-row').hidden = !s.desk_memory && !s.store_on_desk;
+  $('store').value = s.store_on_desk ? 'desk' : 'computer';
+  renderCopy(s.ready ? s.copy_offer : null);
+  $('no-memory').hidden = !(s.ready && s.store_on_desk && !s.desk_memory);
   $('auto').checked = s.auto;
   $('auto-settings').hidden = !s.auto;
   // Don't overwrite a number the user is typing.
   if (document.activeElement !== $('sit-minutes')) $('sit-minutes').value = s.sit_minutes;
   if (document.activeElement !== $('stand-minutes')) $('stand-minutes').value = s.stand_minutes;
   if (document.activeElement !== $('warning-seconds')) $('warning-seconds').value = s.warning_seconds;
+  if (document.activeElement !== $('postpone-minutes')) $('postpone-minutes').value = s.postpone_minutes;
+  $('postpone-unlimited').checked = s.postpone_unlimited;
   $('sit-label').textContent = t('Sitting: {n} min', { n: '' }).replace(/\s*min$/, '').trim();
   $('stand-label').textContent = t('Standing: {n} min', { n: '' }).replace(/\s*min$/, '').trim();
   $('missing').hidden = !!(s.sitting && s.standing);
@@ -74,6 +80,43 @@ function render(s) {
   fit();
 }
 
+/** Asks whether this computer's heights should replace the desk's, showing what would change. */
+function renderCopy(offer) {
+  const appears = $('copy').hidden && offer;
+  $('copy').hidden = !offer;
+  if (!offer) return;
+  $('copy-title').textContent = t(offer.empty ? 'No heights are saved in the desk yet' : 'The desk and this computer have different heights');
+  $('copy-to-desk').textContent = t(offer.empty ? 'Copy heights to the desk' : 'Overwrite heights in the desk');
+  $('keep-desk').hidden = offer.empty;
+  $('copy-rows').replaceChildren(...offer.rows.map((r) => {
+    const row = document.createElement('tr');
+    const cell = (tag, text, name) => {
+      const el = row.appendChild(document.createElement(tag));
+      el.textContent = text;
+      el.className = name;
+      return el;
+    };
+    cell('th', r.name, '').scope = 'row';
+    cell('td', r.desk ?? t('empty'), 'old');
+    cell('td', r.same ? '' : '→', 'arrow').ariaHidden = 'true';
+    cell('td', r.computer, r.same ? 'same' : 'new');
+    return row;
+  }));
+  if (appears) announce($('copy-title').textContent);
+}
+
+/** Runs a command that saves heights and says so if the desk could not hold them. */
+let refusedTimer = null;
+async function saveHeights(command, args) {
+  const saved = await invoke(command, args);
+  $('refused').hidden = saved;
+  clearTimeout(refusedTimer);
+  if (saved) return saved;
+  announce($('refused').textContent);
+  refusedTimer = setTimeout(() => { $('refused').hidden = true; }, 10000);
+  return saved;
+}
+
 function fit() {
   invoke('fit_panel', { height: document.querySelector('main').offsetHeight });
 }
@@ -85,6 +128,8 @@ async function saveAuto(edited) {
     sitMinutes: Number($('sit-minutes').value) || 45,
     standMinutes: Number($('stand-minutes').value) || 20,
     warningSeconds: Number($('warning-seconds').value) || 60,
+    postponeMinutes: Number($('postpone-minutes').value) || 10,
+    postponeUnlimited: $('postpone-unlimited').checked,
   });
   if (edited) {
     const saved = $(`${edited.id}-saved`);
@@ -141,10 +186,14 @@ async function start() {
   $('reconnect').onclick = () => invoke('reconnect');
   $('go-sit').onclick = () => invoke('move_to_preset', { which: 'sit' });
   $('go-stand').onclick = () => invoke('move_to_preset', { which: 'stand' });
-  $('save-sit').onclick = () => invoke('save_preset', { which: 'sit' });
-  $('sit-cm').onchange = () => invoke('set_preset_cm', { which: 'sit', cm: Number($('sit-cm').value) });
-  $('stand-cm').onchange = () => invoke('set_preset_cm', { which: 'stand', cm: Number($('stand-cm').value) });
-  $('save-stand').onclick = () => invoke('save_preset', { which: 'stand' });
+  $('save-sit').onclick = () => saveHeights('save_preset', { which: 'sit' });
+  $('sit-cm').onchange = () => saveHeights('set_preset_cm', { which: 'sit', cm: Number($('sit-cm').value) });
+  $('stand-cm').onchange = () => saveHeights('set_preset_cm', { which: 'stand', cm: Number($('stand-cm').value) });
+  $('save-stand').onclick = () => saveHeights('save_preset', { which: 'stand' });
+  $('store').onchange = () => invoke('set_store_on_desk', { enabled: $('store').value === 'desk' });
+  // The question disappears once answered, so the keyboard focus goes back to the choice that raised it.
+  $('copy-to-desk').onclick = async () => { if (await saveHeights('copy_to_desk')) $('store').focus(); };
+  $('keep-desk').onclick = () => { $('store').focus(); invoke('keep_desk_heights'); };
   $('stop').onclick = () => invoke('stop');
   $('move-now').onclick = () => invoke('move_now');
   $('move-later').onclick = () => invoke('postpone');
@@ -164,6 +213,7 @@ async function start() {
     confirmTimer = setTimeout(() => { confirmTimer = null; $('forget').textContent = t('Forget desk'); }, 3000);
   };
   $('auto').onchange = () => saveAuto();
+  $('postpone-unlimited').onchange = () => saveAuto();
   $('autostart').onchange = () => invoke('set_autostart', { enabled: $('autostart').checked });
   for (const [id, enabled] of [['autostart-yes', true], ['autostart-no', false]]) {
     $(id).onclick = () => {
@@ -175,6 +225,7 @@ async function start() {
   timeField($('sit-minutes'));
   timeField($('stand-minutes'));
   timeField($('warning-seconds'));
+  timeField($('postpone-minutes'));
   holdButton($('up'), true);
   holdButton($('down'), false);
 

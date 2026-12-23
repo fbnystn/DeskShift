@@ -16,7 +16,7 @@ DeskShift should run on all three computers where the owner works at the IDÅSEN
 
 ## Anti-goals (would be a failure)
 - The desk moves while nobody is at the computer, including when presence cannot be determined.
-- The warning can be postponed more than once.
+- The warning can be postponed more than once, unless the user turned that on (setting added 2026-12-23, off by default).
 - The warning steals the keyboard focus.
 - After the switch, something the Swift app could do is missing on the Mac.
 - A computer holds the connection although nobody works there, and the others cannot reach the desk.
@@ -34,7 +34,7 @@ DeskShift should run on all three computers where the owner works at the IDÅSEN
 - **If the desk is taken**, the app does not find it and keeps showing “Looking for desk …”. It cannot tell more than that.
 
 ## Bluetooth protocol (as in the Swift app)
-UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Commands to `0002`: up `47 00`, down `46 00`, stop `FF 00`, wake `FE 00`. Height and speed from `0021` (4 bytes, little-endian, height in 0.1 mm above 62 cm, signed speed), with notifications. Target height to `0031` (2 bytes), cancel there with `01 80`. Before moving to a target: wake, then stop. Write without response where the desk allows it (tested on the IDÅSEN: `0002` and `0031` allow it); with responses, the macOS backend holds back the height notifications and the display lags. Do not read actively during a move, because `btleplug` on macOS mixes up read replies and notifications. The desk only reports changes; 0.3 s without a report means standstill. If `0011` exists, send `7F 86 00` and `7F 86 80 01…11` after connecting.
+UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Commands to `0002`: up `47 00`, down `46 00`, stop `FF 00`, wake `FE 00`. Height and speed from `0021` (4 bytes, little-endian, height in 0.1 mm above 62 cm, signed speed), with notifications. Target height to `0031` (2 bytes), cancel there with `01 80`. Before moving to a target: wake, then stop. Write without response where the desk allows it (tested on the IDÅSEN: `0002` and `0031` allow it); with responses, the macOS backend holds back the height notifications and the display lags. Do not read actively during a move, because `btleplug` on macOS mixes up read replies and notifications. The desk only reports changes; 0.3 s without a report means standstill. If `0011` exists, read the user id with `7F 86 00` after connecting; only if its first byte is not 1, write it back with `7F 86 80` and that byte set to 1. (Until 2.3.2 a fixed id was written, which probably cleared the desk's saved positions.)
 
 ## Approaches
 - **Rust + Tauri, one codebase (chosen):** keeps every feature including press-and-hold; web UI for the panel and the warning; a little platform code per system.
@@ -60,6 +60,11 @@ UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Co
   Tests run on every push on all three systems.
 - **Repo:** The work happens on branch `rust-rewrite`. The Swift app stays on `main` until the Rust version passes the checklist below on all three computers. Then the Swift files are removed and version 2.0 is released.
 - **Identity:** Bundle ID and program name stay `io.github.fbnystn.deskshift` and `DeskShift`.
+
+## Positions saved in the desk (added 2026-12-23)
+- Requests go to `0011` and are answered there as notifications. `7F 80 00` reads the capabilities (the low 3 bits of the first data byte are the number of slots, 3 on the IDÅSEN). `7F 89+slot 00` reads a slot: `01 05 00 …` is empty, `01 07 01`, height (2 bytes, as in `0021`) and 4 more bytes is set. `7F 89+slot 80 01`, height, `00 00 00 00` writes it. Tested on the IDÅSEN; the positions survive a reconnect.
+- The desk stores no names. The lowest position is sitting, the highest standing; a single one is sitting below 95 cm. This way every computer agrees without extra data. A height that would be read back differently is refused.
+- “Computer” stays the default. Switching copies nothing, but asks once if the heights differ, showing both; an empty desk is always offered this computer's heights; the heights of the computer are kept but never used for a desk whose positions are unread.
 
 ## Checklist at the real desk (per system)
 1. Connect.
@@ -87,3 +92,8 @@ Split into modules and files, choice of helper crates (e.g. `zbus`, `windows`, `
 - **Typed heights** and **standing above sitting** in the panel, with small icons.
 - **Linux tray:** Tauri's `linux-ksni` backend reports left clicks with their position; the panel window runs through XWayland (`GDK_BACKEND=x11`) so it can open next to the icon.
 - **KDE idle time:** KWin on Wayland answers `GetSessionIdleTime` with `NotSupported`, so idle time comes from the Wayland protocol `ext-idle-notify`; D-Bus stays as the fallback for X11.
+
+## Changes in 2.4.0
+- **Postponing:** “Postpone by” (1–480 min, default 10) sets how long “Move later” waits. With “Postpone as often as you like” (off by default) the same move can be postponed again and again.
+- **Updates:** A newer release is announced with a system notification, once per version while the app runs. A click opens the download page; the button in the panel stays.
+- **Positions in the desk** and the **user id** that is no longer overwritten: see “Positions saved in the desk” and “Bluetooth protocol”.

@@ -9,9 +9,9 @@
 <img src="docs/panel.png" width="260" alt="Das DeskShift-Panel unter seinem Symbol in der macOS-Menüleiste, im dunklen Modus">
 
 - **Wechselt für dich:** Nach 45 min Sitzen oder 20 min Stehen fährt der Tisch auf die andere Position. Beide Zeiten sind einstellbar.
-- **Nie überraschend:** 60 s vorher erscheint eine Mitteilung. Fahr sofort oder verschiebe um 10 min.
+- **Nie überraschend:** 60 s vorher erscheint eine Mitteilung. Fahr sofort oder verschiebe um 10 min, auf Wunsch auch länger und beliebig oft.
 - **Merkt, wenn du weg bist:** Ohne Tastatur- oder Mauseingabe in letzter Zeit bleibt der Tisch stehen.
-- **Ein Klick zur richtigen Höhe:** Speichere eine Sitz- und eine Stehposition oder halte „Hoch“ und „Runter“ gedrückt.
+- **Ein Klick zur richtigen Höhe:** Speichere eine Sitz- und eine Stehposition auf dem Computer oder im Tisch selbst oder halte „Hoch“ und „Runter“ gedrückt.
 - **Privat:** kein Konto, und es werden keine Daten über dich oder den Tisch gesendet.
 
 In Rust mit Tauri geschrieben. Die App spricht Englisch und Deutsch.
@@ -34,10 +34,11 @@ Der Tisch nimmt nur eine Bluetooth-Verbindung gleichzeitig an. DeskShift gibt ih
 Ein Klick auf das Symbol in Tray oder Menüleiste öffnet das Panel.
 
 - **Positionen:** „Sitzen“ oder „Stehen“ anklicken, um dorthin zu fahren. Daneben eine Höhe in cm eintippen oder mit dem Symbol die aktuelle Höhe speichern. „Hoch“ und „Runter“ gedrückt halten.
-- **Automatischer Wechsel:** Ändert sich die Höhe 45 min (Sitzen) bzw. 20 min (Stehen) um weniger als 20 cm, fährt der Tisch auf die andere Position. 60 s vorher (15 bis 120 s, im Panel unter „Vorwarnung“ einstellbar) erscheint eine Mitteilung. Ein Klick darauf öffnet das Panel mit „Jetzt fahren“ und „Später verstellen“ (10 min, einmal). Der Tisch fährt nur, wenn Tastatur oder Maus in den letzten 3 min benutzt wurden; die Zeit läuft währenddessen weiter, ein Call ohne Tippen setzt sie also nicht zurück. Unter KDE hat die Mitteilung beide Knöpfe direkt.
+- **Positionen im Tisch:** Mit „Positionen speichern: Tisch“ nutzt DeskShift die Positionen, die im Tisch selbst gespeichert sind (beim IDÅSEN drei). So haben alle deine Computer dieselben. Der Tisch speichert keine Namen: Die niedrigste Position gilt als Sitzen, die höchste als Stehen. Im Tisch wird nichts überschrieben, bis du eine Höhe speicherst oder es bestätigst: Unterscheiden sich die Höhen, zeigt das Panel beide und fragt, ob die im Tisch überschrieben oder behalten werden sollen. Die Auswahl erscheint, sobald ein passender Tisch verbunden ist.
+- **Automatischer Wechsel:** Ändert sich die Höhe 45 min (Sitzen) bzw. 20 min (Stehen) um weniger als 20 cm, fährt der Tisch auf die andere Position. 60 s vorher (15 bis 120 s, im Panel unter „Vorwarnung“ einstellbar) erscheint eine Mitteilung. Ein Klick darauf öffnet das Panel mit „Jetzt fahren“ und „Später verstellen“. Das verschiebt die Fahrt einmal um 10 min; „Verschieben um“ (1 bis 480 min) und „Beliebig oft verschieben“ im Panel ändern das. Der Tisch fährt nur, wenn Tastatur oder Maus in den letzten 3 min benutzt wurden; die Zeit läuft währenddessen weiter, ein Call ohne Tippen setzt sie also nicht zurück. Unter KDE hat die Mitteilung beide Knöpfe direkt.
 - **Hinweis für Präsentationen:** macOS blendet Mitteilungen beim Teilen oder Spiegeln des Bildschirms aus. Um die Vorwarnung trotzdem zu sehen, in den Systemeinstellungen unter „Mitteilungen“ „Mitteilungen bei Bildschirmspiegelung oder -freigabe erlauben“ einschalten.
 - **Autostart:** Beim ersten Öffnen des Panels fragt DeskShift, ob es beim Anmelden von selbst starten darf. Ohne dein Ja bleibt das aus; „Beim Anmelden starten“ im Panel ändert es später.
-- **Updates:** Einmal am Tag fragt DeskShift bei GitHub nach der neuesten Version (dabei werden keine Daten über dich oder den Tisch gesendet). Gibt es eine neuere, zeigt das Panel einen Knopf, der die Download-Seite öffnet. Installiert wird nichts automatisch.
+- **Updates:** Einmal am Tag fragt DeskShift bei GitHub nach der neuesten Version (dabei werden keine Daten über dich oder den Tisch gesendet). Gibt es eine neuere, erscheint eine Mitteilung; ein Klick darauf öffnet die Download-Seite. Auch das Panel zeigt dafür einen Knopf. Installiert wird nichts automatisch.
 
 ## Sicherheit
 Ziele nur 62–127 cm. Weicht der Tisch vor einem Hindernis zurück, bricht die Fahrt ab. Ohne laufende Befehle hält er von selbst. Trotzdem gilt: Fahrweg freihalten, Nutzung auf eigene Gefahr.

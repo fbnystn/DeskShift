@@ -9,11 +9,19 @@ use std::path::{Path, PathBuf};
 pub struct Settings {
     pub sitting: Option<u16>,
     pub standing: Option<u16>,
+    /// Whether the heights saved in the desk are used instead of the two above.
+    pub store_on_desk: bool,
+    /// Whether the panel asks to copy this computer's heights to the desk; set when the user switches to the desk.
+    pub ask_copy: bool,
     pub auto: bool,
     pub sit_minutes: u32,
     pub stand_minutes: u32,
     /// How long before an automatic move the warning appears.
     pub warning_seconds: u32,
+    /// How long “Move later” postpones an automatic move.
+    pub postpone_minutes: u32,
+    /// Whether the same move can be postponed more than once.
+    pub postpone_unlimited: bool,
     /// Whether the user has decided about starting at login; until then the panel asks.
     pub autostart_asked: bool,
     /// The desk found last time; see `desk::spawn`.
@@ -22,7 +30,27 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sitting: None, standing: None, auto: true, sit_minutes: 45, stand_minutes: 20, warning_seconds: 60, autostart_asked: false, desk_id: None }
+        Settings { sitting: None, standing: None, store_on_desk: false, ask_copy: false, auto: true, sit_minutes: 45, stand_minutes: 20, warning_seconds: 60, postpone_minutes: 10, postpone_unlimited: false, autostart_asked: false, desk_id: None }
+    }
+}
+
+impl Settings {
+    /// The sitting and standing height in use: from this computer or from the desk.
+    pub fn heights(&self, memory: Option<&[Option<u16>]>) -> (Option<u16>, Option<u16>) {
+        if self.store_on_desk {
+            memory.map_or((None, None), crate::logic::memory_heights)
+        } else {
+            (self.sitting, self.standing)
+        }
+    }
+
+    /// Whether to offer this computer's heights to the desk: they differ, and the user has not decided yet or the
+    /// desk is empty and so cannot be used.
+    pub fn asks_to_copy(&self, memory: Option<&[Option<u16>]>) -> bool {
+        let Some(memory) = memory.filter(|_| self.store_on_desk) else { return false };
+        let (sit, stand) = crate::logic::memory_heights(memory);
+        let differ = self.sitting.is_some_and(|h| sit != Some(h)) || self.standing.is_some_and(|h| stand != Some(h));
+        differ && (self.ask_copy || memory.iter().all(|h| h.is_none()))
     }
 }
 
@@ -41,6 +69,7 @@ pub fn load(path: &Path) -> Settings {
     s.stand_minutes = s.stand_minutes.clamp(5, 120);
     // Well below the 3 min without input that count as away, which would stop the warning.
     s.warning_seconds = s.warning_seconds.clamp(15, 120);
+    s.postpone_minutes = s.postpone_minutes.clamp(1, 480);
     s.sitting = s.sitting.filter(|h| *h <= crate::logic::HEIGHT_MAX);
     s.standing = s.standing.filter(|h| *h <= crate::logic::HEIGHT_MAX);
     s
@@ -79,10 +108,14 @@ mod tests {
         let s = Settings {
             sitting: Some(1419),
             standing: Some(5480),
+            store_on_desk: true,
+            ask_copy: true,
             auto: false,
             sit_minutes: 50,
             stand_minutes: 15,
             warning_seconds: 90,
+            postpone_minutes: 45,
+            postpone_unlimited: true,
             autostart_asked: true,
             desk_id: Some("78d4c512-a871-2a99-1131-74adae761e86".into()),
         };
@@ -99,6 +132,32 @@ mod tests {
         std::fs::create_dir(path.with_extension("json.new")).unwrap();
         assert!(save(&path, &Settings::default()).is_err());
         assert_eq!(load(&path), old);
+    }
+
+    #[test]
+    fn heights_come_from_the_chosen_place() {
+        let mut s = Settings { sitting: Some(1000), standing: Some(5000), ..Settings::default() };
+        let memory = [Some(1496), Some(5200)];
+        assert_eq!(s.heights(Some(&memory)), (Some(1000), Some(5000)));
+        s.store_on_desk = true;
+        assert_eq!(s.heights(Some(&memory)), (Some(1496), Some(5200)));
+        assert_eq!(s.heights(None), (None, None), "never the computer's heights for an unread desk");
+    }
+
+    #[test]
+    fn asks_to_copy_until_decided() {
+        let mut s = Settings { sitting: Some(1000), standing: Some(5000), store_on_desk: true, ask_copy: true, ..Settings::default() };
+        let other = [Some(1496), Some(5200)];
+        assert!(s.asks_to_copy(Some(&other)));
+        assert!(!s.asks_to_copy(Some(&[Some(1000), Some(5000)])), "same heights");
+        assert!(!s.asks_to_copy(None), "not read yet");
+        s.ask_copy = false;
+        assert!(!s.asks_to_copy(Some(&other)), "decided");
+        assert!(s.asks_to_copy(Some(&[None, None])), "an empty desk cannot be used");
+        s.store_on_desk = false;
+        assert!(!s.asks_to_copy(Some(&[None, None])));
+        let nothing = Settings { store_on_desk: true, ask_copy: true, ..Settings::default() };
+        assert!(!nothing.asks_to_copy(Some(&other)), "nothing to copy");
     }
 
     #[test]
@@ -136,6 +195,7 @@ mod tests {
         std::fs::write(&path, r#"{"sitting": 1419, "standing": 5480, "auto": false, "sit_minutes": 50, "stand_minutes": 15, "desk_id": "a"}"#).unwrap();
         let s = load(&path);
         assert_eq!(s.warning_seconds, 60);
+        assert_eq!((s.postpone_minutes, s.postpone_unlimited), (10, false));
         assert_eq!((s.sitting, s.standing, s.auto, s.sit_minutes, s.stand_minutes), (Some(1419), Some(5480), false, 50, 15));
         assert_eq!(s.desk_id.as_deref(), Some("a"));
     }
@@ -147,6 +207,16 @@ mod tests {
         for (stored, loaded) in [(0, 15), (14, 15), (15, 15), (120, 120), (121, 120), (9999, 120)] {
             std::fs::write(&path, format!(r#"{{"warning_seconds": {stored}}}"#)).unwrap();
             assert_eq!(load(&path).warning_seconds, loaded, "{stored}");
+        }
+    }
+
+    #[test]
+    fn postpone_minutes_clamped() {
+        let path = temp("postpone");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for (stored, loaded) in [(0, 1), (480, 480), (9999, 480)] {
+            std::fs::write(&path, format!(r#"{{"postpone_minutes": {stored}}}"#)).unwrap();
+            assert_eq!(load(&path).postpone_minutes, loaded, "{stored}");
         }
     }
 

@@ -821,7 +821,7 @@ dependencies = [
 
 [[package]]
 name = "deskshift"
-version = "2.3.2"
+version = "2.4.0"
 dependencies = [
  "btleplug",
  "dirs 6.0.0",

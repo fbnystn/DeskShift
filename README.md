@@ -9,9 +9,9 @@
 <img src="docs/panel.png" width="260" alt="The DeskShift panel under its menu bar icon on macOS, in dark mode">
 
 - **Switches for you:** after 45 min of sitting or 20 min of standing, the desk moves to the other position. You can change both times.
-- **Never by surprise:** a notification appears 60 s before. Move now, or postpone it by 10 min.
+- **Never by surprise:** a notification appears 60 s before. Move now, or postpone it, by 10 min or as long and as often as you like.
 - **Notices when you are away:** without recent keyboard or mouse input, the desk stays where it is.
-- **One click to your height:** save a sitting and a standing position, or hold “Up” and “Down”.
+- **One click to your height:** save a sitting and a standing position on the computer or in the desk itself, or hold “Up” and “Down”.
 - **Private:** no account, and no data about you or the desk is sent.
 
 Written in Rust with Tauri. The app speaks English and German.
@@ -34,10 +34,11 @@ The desk accepts only one Bluetooth connection at a time. DeskShift lets go of i
 Click the tray or menu bar icon to open the panel.
 
 - **Positions:** Click “Sit” or “Stand” to move there. Type a height in cm next to it, or use the icon to save the current height. Press and hold “Up” and “Down”.
-- **Automatic switching:** If the height changes by less than 20 cm for 45 min (sitting) or 20 min (standing), the desk moves to the other position. A notification appears 60 s before (15 to 120 s, set under “Notify before” in the panel); click it to open the panel with “Move now” and “Move later” (10 min, once). The desk only moves if the keyboard or mouse was used in the last 3 min; while nobody is at the computer the time keeps running, so a call without typing does not start it over. On KDE the notification has both buttons itself.
+- **Positions in the desk:** With “Save positions: Desk”, DeskShift uses the positions saved in the desk itself (three on the IDÅSEN), so all your computers share them. The desk stores no names: the lowest position is sitting, the highest is standing. Nothing in the desk is overwritten until you save a height or confirm it: if the heights differ, the panel shows both and asks whether to overwrite or keep the ones in the desk. The option appears once a desk that supports it is connected.
+- **Automatic switching:** If the height changes by less than 20 cm for 45 min (sitting) or 20 min (standing), the desk moves to the other position. A notification appears 60 s before (15 to 120 s, set under “Notify before” in the panel); click it to open the panel with “Move now” and “Move later”. That postpones the move once by 10 min; “Postpone by” (1 to 480 min) and “Postpone as often as you like” in the panel change this. The desk only moves if the keyboard or mouse was used in the last 3 min; while nobody is at the computer the time keeps running, so a call without typing does not start it over. On KDE the notification has both buttons itself.
 - **Note for presentations:** macOS hides notifications while the screen is shared or mirrored. To see the warning anyway, turn on “Allow notifications when mirroring or sharing the display” in System Settings → Notifications.
 - **Start at login:** The first time you open the panel, DeskShift asks whether it may start by itself when you log in. It stays off unless you say yes; “Start at login” in the panel changes it later.
-- **Updates:** Once a day DeskShift asks GitHub for the latest release (no data about you or the desk is sent). If there is a newer version, the panel shows a button that opens the download page. Nothing is installed automatically.
+- **Updates:** Once a day DeskShift asks GitHub for the latest release (no data about you or the desk is sent). If there is a newer version, a notification appears; click it to open the download page. The panel also shows a button for it. Nothing is installed automatically.
 
 ## Safety
 Targets are limited to 62–127 cm. If the desk backs off from an obstacle, the move is aborted. Without ongoing commands it stops by itself. Still: keep the path clear, use at your own risk.

@@ -1,25 +1,51 @@
-//! Once a day: asks GitHub for the latest release, so the panel can point to a newer version. Nothing is installed.
+//! Once a day: asks GitHub for the latest release and announces a newer version with a system notification and a
+//! button in the panel. Nothing is installed.
 
-use crate::{publish, AppState};
+use crate::{i18n, publish, AppState};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_notification::{ActionPerformed, NotificationExt};
 
-/// The page with the newest packages; opened from the panel.
+/// The page with the newest packages; opened from the panel and the notification.
 const RELEASES: &str = "https://github.com/fbnystn/DeskShift/releases/latest";
 const API: &str = "https://api.github.com/repos/fbnystn/DeskShift/releases/latest";
 
+/// Tells the update notification apart from the warning before a move.
+const NOTIFICATION_ID: i32 = 1;
+
 pub fn start(app: AppHandle) {
+    let _ = app.notification().on_action(|action| {
+        if is_update_notification(action) {
+            open_releases();
+        }
+    });
     std::thread::spawn(move || loop {
         // Offline, e.g. no Wi-Fi yet right after login, or rate-limited: keep what is known and try again soon.
         let mut wait_hours = 1;
         if let Some(latest) = latest() {
             wait_hours = 24;
             let current = app.package_info().version.to_string();
-            *app.state::<AppState>().update.lock().unwrap() = is_newer(&latest, &current).then_some(latest);
+            let newer = is_newer(&latest, &current).then_some(latest);
+            let before = std::mem::replace(&mut *app.state::<AppState>().update.lock().unwrap(), newer.clone());
             publish(&app);
+            // Once per version while the app runs, not every day.
+            if let Some(version) = newer.filter(|v| before.as_ref() != Some(v)) {
+                notify(&app, &version);
+            }
         }
         std::thread::sleep(Duration::from_secs(wait_hours * 60 * 60));
     });
+}
+
+fn notify(app: &AppHandle, version: &str) {
+    let body = i18n::t("Version {version} is available. Click to download it.").replace("{version}", version);
+    if let Err(e) = app.notification().builder().id(NOTIFICATION_ID).title("DeskShift").body(body).show() {
+        eprintln!("DeskShift: notification failed: {e}");
+    }
+}
+
+pub fn is_update_notification(action: &ActionPerformed) -> bool {
+    action.notification().is_some_and(|n| n.id() == NOTIFICATION_ID)
 }
 
 /// The version of the latest release, e.g. "2.2.0" for the tag "v2.2.0".

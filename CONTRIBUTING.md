@@ -5,7 +5,7 @@ Bug reports, ideas and pull requests are welcome, in English or German.
 ## Bugs and ideas
 Open an [issue](https://github.com/fbnystn/DeskShift/issues/new/choose); the form asks for what is needed. Please report security problems [privately](SECURITY.md) instead.
 
-Statistics, sounds, calendar integration and postponing a switch more than once are left out on purpose, see the [design](docs/superpowers/specs/2026-12-16-cross-platform-design.md).
+Statistics, sounds and calendar integration are left out on purpose, see the [design](docs/superpowers/specs/2026-12-16-cross-platform-design.md).
 
 ## Pull requests
 1. For anything bigger, open an issue first, so we can agree on the approach.

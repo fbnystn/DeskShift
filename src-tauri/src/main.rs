@@ -231,13 +231,13 @@ pub fn publish(app: &AppHandle) {
 #[tauri::command]
 fn fit_panel(height: f64, window: tauri::WebviewWindow) {
     let size = tauri::LogicalSize::new(260.0, height.clamp(120.0, 900.0));
-    let _ = window.set_size(size);
-    // A panel above a bottom tray must grow upwards, not over the taskbar.
+    // Equal limits keep the user from resizing the panel, see `resizable` where it is created.
     #[cfg(target_os = "linux")]
-    if let Some(click) = *LAST_CLICK.lock().unwrap() {
-        let scale = window.scale_factor().unwrap_or(1.0);
-        place_at_click(&window, click, size.to_physical(scale));
+    {
+        let _ = window.set_min_size(Some(size));
+        let _ = window.set_max_size(Some(size));
     }
+    let _ = window.set_size(size);
 }
 
 #[tauri::command]
@@ -394,6 +394,10 @@ fn quit(app: AppHandle, state: State<AppState>) {
 #[cfg(target_os = "linux")]
 static LAST_CLICK: Mutex<Option<PhysicalPosition<f64>>> = Mutex::new(None);
 
+/// The panel's size when it was last placed after a change of size.
+#[cfg(target_os = "linux")]
+static PANEL_SIZE: Mutex<Option<tauri::PhysicalSize<u32>>> = Mutex::new(None);
+
 /// When the panel last hid because it lost focus. Clicking the tray icon of an open panel first takes the focus
 /// away, which hides it, and then reports the click, which must not open it again.
 #[cfg(target_os = "linux")]
@@ -426,10 +430,12 @@ fn show_panel_at(app: &AppHandle, click: Option<PhysicalPosition<f64>>) {
     #[cfg(target_os = "linux")]
     {
         // Opened from the menu or a notification: next to where the tray icon was last clicked, or else where the
-        // tray most likely is.
-        let mut last = LAST_CLICK.lock().unwrap();
-        *last = click.or(*last).or_else(|| guess_tray(&panel));
-        if let (Some(click), Ok(size)) = (*last, panel.outer_size()) {
+        // tray most likely is. Not locked while asking for monitors and sizes: off the main thread that waits for the
+        // main thread, which may itself be waiting for the lock.
+        let last = *LAST_CLICK.lock().unwrap();
+        let click = click.or(last).or_else(|| guess_tray(&panel));
+        *LAST_CLICK.lock().unwrap() = click;
+        if let (Some(click), Ok(size)) = (click, panel.outer_size()) {
             place_at_click(&panel, click, size);
         }
     }
@@ -485,6 +491,16 @@ fn main() {
             get_state, fit_panel, strings, move_to_preset, nudge, move_by, stop, reconnect, save_preset, forget_desk, set_preset_cm, set_store_on_desk, copy_to_desk, keep_desk_heights, set_auto, set_autostart, move_now, postpone, open_releases, quit
         ])
         .on_window_event(|window, event| {
+            // A panel above a bottom tray must grow and shrink at its top. Only once it has its new size: the window
+            // manager would push the old, higher one back up. `Resized` also comes after every move, with the same size.
+            #[cfg(target_os = "linux")]
+            if let ("panel", WindowEvent::Resized(size)) = (window.label(), event) {
+                let changed = PANEL_SIZE.lock().unwrap().replace(*size) != Some(*size);
+                let click = *LAST_CLICK.lock().unwrap();
+                if let (true, Some(click), Some(panel)) = (changed, click, window.app_handle().get_webview_window("panel")) {
+                    place_at_click(&panel, click, *size);
+                }
+            }
             // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,
             // and without further nudges the desk halts by itself.
             if window.label() == "panel" && matches!(event, WindowEvent::Focused(false)) {
@@ -515,9 +531,10 @@ fn main() {
 
             WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html".into()))
                 .title("DeskShift")
-                // GTK never makes the window smaller than it started, and the content sets the height anyway.
-                .inner_size(260.0, if cfg!(target_os = "linux") { 120.0 } else { 440.0 })
-                .resizable(false)
+                .inner_size(260.0, 440.0)
+                // GTK keeps a window that is not resizable at least as high as WebKit says the page is. That is too high
+                // while the panel is hidden and narrow, and never gets smaller again. `fit_panel` fixes the size instead.
+                .resizable(cfg!(target_os = "linux"))
                 .decorations(false)
                 .always_on_top(true)
                 .skip_taskbar(true)

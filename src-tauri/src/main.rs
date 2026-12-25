@@ -230,7 +230,8 @@ pub fn publish(app: &AppHandle) {
 /// The panel's content height changes with the connection and the settings shown.
 #[tauri::command]
 fn fit_panel(height: f64, window: tauri::WebviewWindow) {
-    let size = tauri::LogicalSize::new(260.0, height.clamp(120.0, 900.0));
+    let free = window.current_monitor().ok().flatten().map_or((f64::INFINITY, 1.0), |m| (m.work_area().size.height as f64, m.scale_factor()));
+    let size = tauri::LogicalSize::new(260.0, logic::panel_height(height, free.0, free.1));
     // Equal limits keep the user from resizing the panel, see `resizable` where it is created.
     #[cfg(target_os = "linux")]
     {
@@ -391,7 +392,7 @@ fn quit(app: AppHandle, state: State<AppState>) {
 
 /// Where the tray icon was last clicked, in physical pixels; the panel opens next to it. Not on macOS, where the
 /// positioner plugin places it: that one cannot find the tray on Linux, and does not keep the panel on the screen.
-/// `None` until the first click.
+/// `None` until the first click or opening.
 #[cfg(not(target_os = "macos"))]
 static LAST_CLICK: Mutex<Option<PhysicalPosition<f64>>> = Mutex::new(None);
 
@@ -480,10 +481,12 @@ fn main() {
     if std::env::var_os("GDK_BACKEND").is_none() {
         std::env::set_var("GDK_BACKEND", "x11");
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Must be the first plugin. Two running copies would each move the desk on their own timer.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_panel(app)))
-        .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_panel(app)));
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_positioner::init());
+    builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
@@ -556,8 +559,9 @@ fn main() {
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
+                    #[cfg(target_os = "macos")]
                     tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, rect, .. } = event {
+                    if let TrayIconEvent::Click { button, button_state, position, rect, .. } = event {
                         // Centred above the icon on Windows, wherever on it the click was.
                         let position = if cfg!(windows) {
                             let (at, size) = (rect.position.to_physical::<f64>(1.0), rect.size.to_physical::<f64>(1.0));
@@ -565,7 +569,14 @@ fn main() {
                         } else {
                             position
                         };
-                        toggle_panel(tray.app_handle(), Some(position));
+                        // Also for a right click, whose menu opens the panel too.
+                        #[cfg(windows)]
+                        {
+                            *LAST_CLICK.lock().unwrap() = Some(position);
+                        }
+                        if (button, button_state) == (MouseButton::Left, MouseButtonState::Up) {
+                            toggle_panel(tray.app_handle(), Some(position));
+                        }
                     }
                 })
                 .build(app)?;

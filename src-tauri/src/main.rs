@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 use tauri_plugin_positioner::{Position, WindowExt};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
@@ -389,13 +389,14 @@ fn quit(app: AppHandle, state: State<AppState>) {
     app.exit(0);
 }
 
-/// Where the tray icon was last clicked, in physical pixels; the panel opens next to it (Linux only, where the
-/// positioner plugin cannot find the tray). `None` when the panel was opened from the menu or a notification.
-#[cfg(target_os = "linux")]
+/// Where the tray icon was last clicked, in physical pixels; the panel opens next to it. Not on macOS, where the
+/// positioner plugin places it: that one cannot find the tray on Linux, and does not keep the panel on the screen.
+/// `None` until the first click.
+#[cfg(not(target_os = "macos"))]
 static LAST_CLICK: Mutex<Option<PhysicalPosition<f64>>> = Mutex::new(None);
 
 /// The panel's size when it was last placed after a change of size.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 static PANEL_SIZE: Mutex<Option<tauri::PhysicalSize<u32>>> = Mutex::new(None);
 
 /// When the panel last hid because it lost focus. Clicking the tray icon of an open panel first takes the focus
@@ -420,14 +421,12 @@ pub fn show_panel(app: &AppHandle) {
     show_panel_at(app, None);
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+#[cfg_attr(target_os = "macos", allow(unused_variables))]
 fn show_panel_at(app: &AppHandle, click: Option<PhysicalPosition<f64>>) {
     let Some(panel) = app.get_webview_window("panel") else { return };
     #[cfg(target_os = "macos")]
     let _ = panel.move_window(Position::TrayBottomCenter);
-    #[cfg(target_os = "windows")]
-    let _ = panel.move_window(Position::TrayCenter);
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     {
         // Opened from the menu or a notification: next to where the tray icon was last clicked, or else where the
         // tray most likely is. Not locked while asking for monitors and sizes: off the main thread that waits for the
@@ -444,7 +443,7 @@ fn show_panel_at(app: &AppHandle, click: Option<PhysicalPosition<f64>>) {
 }
 
 /// Puts the panel next to the tray icon, within the free area of the monitor that was clicked. All in physical pixels.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn place_at_click(panel: &tauri::WebviewWindow, click: PhysicalPosition<f64>, size: tauri::PhysicalSize<u32>) {
     let monitor = panel.monitor_from_point(click.x, click.y).ok().flatten().or_else(|| panel.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
@@ -453,7 +452,7 @@ fn place_at_click(panel: &tauri::WebviewWindow, click: PhysicalPosition<f64>, si
 }
 
 /// The monitor without its panels and taskbars, as (x, y, width, height); the whole monitor if that is unknown.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn free_area(monitor: &tauri::Monitor) -> (f64, f64, f64, f64) {
     let work = monitor.work_area();
     let (at, size) = if work.size.width > 0 && work.size.height > 0 {
@@ -465,7 +464,7 @@ fn free_area(monitor: &tauri::Monitor) -> (f64, f64, f64, f64) {
 }
 
 /// Where the tray icon probably is before it was ever clicked: at the right end of the primary monitor's taskbar.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn guess_tray(panel: &tauri::WebviewWindow) -> Option<PhysicalPosition<f64>> {
     let monitor = panel.primary_monitor().ok().flatten()?;
     let (at, size) = (monitor.position(), monitor.size());
@@ -492,13 +491,16 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             // A panel above a bottom tray must grow and shrink at its top. Only once it has its new size: the window
-            // manager would push the old, higher one back up. `Resized` also comes after every move, with the same size.
-            #[cfg(target_os = "linux")]
+            // manager would push the old, higher one back up. On Linux `Resized` also comes after every move, with the
+            // same size.
+            #[cfg(not(target_os = "macos"))]
             if let ("panel", WindowEvent::Resized(size)) = (window.label(), event) {
                 let changed = PANEL_SIZE.lock().unwrap().replace(*size) != Some(*size);
                 let click = *LAST_CLICK.lock().unwrap();
                 if let (true, Some(click), Some(panel)) = (changed, click, window.app_handle().get_webview_window("panel")) {
-                    place_at_click(&panel, click, *size);
+                    // On Windows the event leaves out the invisible border around the window.
+                    let size = if cfg!(windows) { panel.outer_size().unwrap_or(*size) } else { *size };
+                    place_at_click(&panel, click, size);
                 }
             }
             // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,
@@ -555,7 +557,14 @@ fn main() {
                 })
                 .on_tray_icon_event(|tray, event| {
                     tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, .. } = event {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, rect, .. } = event {
+                        // Centred above the icon on Windows, wherever on it the click was.
+                        let position = if cfg!(windows) {
+                            let (at, size) = (rect.position.to_physical::<f64>(1.0), rect.size.to_physical::<f64>(1.0));
+                            PhysicalPosition::new(at.x + size.width / 2.0, at.y)
+                        } else {
+                            position
+                        };
                         toggle_panel(tray.app_handle(), Some(position));
                     }
                 })

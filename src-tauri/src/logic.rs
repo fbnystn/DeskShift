@@ -358,7 +358,7 @@ pub fn remember_desk(previous: Option<&str>, current: Option<&str>) -> bool {
     current.is_some() && current != previous
 }
 
-/// Where to put the panel for a tray click at `click` (Linux): centred on the click, above it when the tray is in
+/// Where to put the panel for a tray click at `click` (Linux, Windows): centred on the click, above it when the tray is in
 /// the lower half of the screen and below it otherwise, and always fully on the monitor. All values in pixels;
 /// `monitor` is (x, y, width, height).
 pub fn panel_position(click: (f64, f64), panel: (f64, f64), monitor: (f64, f64, f64, f64)) -> (f64, f64) {
@@ -371,7 +371,7 @@ pub fn panel_position(click: (f64, f64), panel: (f64, f64), monitor: (f64, f64, 
 
 /// A point at the right end of the taskbar, for placing the panel before the tray icon was clicked: below the free
 /// area if the taskbar is at the bottom, else above it. Monitor and free area as (x, y, width, height).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn tray_guess(monitor: (f64, f64, f64, f64), free: (f64, f64, f64, f64)) -> (f64, f64) {
     let above = free.1 - monitor.1;
     let below = (monitor.1 + monitor.3) - (free.1 + free.3);

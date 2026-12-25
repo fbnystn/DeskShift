@@ -42,6 +42,8 @@ pub enum Status {
     Unauthorized,
     Unavailable,
     PairingNeeded,
+    /// Found, but refuses every connection; the search goes on.
+    NotAnswering,
     Disconnected,
 }
 
@@ -58,6 +60,7 @@ impl Status {
             Status::Unauthorized => "Allow Bluetooth in System Settings under Privacy & Security",
             Status::Unavailable => "Bluetooth is not available",
             Status::PairingNeeded => "Hold the Bluetooth button on the desk, then reconnect",
+            Status::NotAnswering => "The desk does not answer. Remove it in the Bluetooth settings and pair it again.",
             Status::Disconnected => "Disconnected",
         }
     }
@@ -137,6 +140,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
     };
     let mut paused = false;
     let mut drops = 0;
+    let mut refusals = 0;
     loop {
         if paused {
             set(Status::Paused);
@@ -148,8 +152,8 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
             }
         }
         let end = tokio::select! {
-            found = find(&adapter, &state, state.borrow().id.clone()) => match found {
-                Ok(p) => serve(&adapter, p, &mut commands, &state, &mut drops).await,
+            found = find(&adapter, &state, state.borrow().id.clone(), &mut refusals) => match found {
+                Ok(p) => serve(&adapter, p, &mut commands, &state, &mut drops, &mut refusals).await,
                 Err(status) => { set(status); End::Lost }
             },
             cmd = wait_for_pause(&mut commands) => cmd,
@@ -167,6 +171,9 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, state: watch::Sende
         } else {
             end
         };
+        if !matches!(end, End::Lost) {
+            refusals = 0;
+        }
         match end {
             End::Pause => paused = true,
             End::Forget => forget(&state),
@@ -214,14 +221,15 @@ fn status_of(e: btleplug::Error) -> Status {
 }
 
 /// Finds the desk: one this computer is already connected to, else the first that advertises the Linak service.
-async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option<String>) -> Result<Peripheral, Status> {
+async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option<String>, refusals: &mut u32) -> Result<Peripheral, Status> {
     loop {
         if adapter.adapter_state().await.map_err(status_of)? == CentralState::PoweredOff {
             state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::BluetoothOff) != Status::BluetoothOff);
             tokio::time::sleep(Duration::from_secs(2)).await;
             continue;
         }
-        state.send_if_modified(|s| std::mem::replace(&mut s.status, Status::Searching) != Status::Searching);
+        let status = status_after(*refusals, Status::Searching, cfg!(windows));
+        state.send_if_modified(|s| std::mem::replace(&mut s.status, status) != status);
         let connected = RetrievePeripheralsOptions { services: Some(vec![CONTROL]), ..Default::default() };
         let connected = adapter.retrieve_peripherals(connected).await.unwrap_or_default();
         // Only the remembered desk: right after "forget", macOS may still hold its link, and taking it would undo the forget.
@@ -246,6 +254,8 @@ async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option
             }
         }
         let _ = adapter.stop_scan().await;
+        // Out of reach or connected to another computer, so pairing again would not help.
+        *refusals = 0;
     }
 }
 
@@ -263,8 +273,9 @@ async fn serve(
     commands: &mut mpsc::UnboundedReceiver<Command>,
     state: &watch::Sender<DeskState>,
     drops: &mut u32,
+    refusals: &mut u32,
 ) -> End {
-    state.send_modify(|s| s.status = Status::Connecting);
+    state.send_modify(|s| s.status = status_after(*refusals, Status::Connecting, cfg!(windows)));
     let Ok(mut events) = adapter.events().await else { return End::Lost };
     let setup = async {
         desk.connect().await?;
@@ -273,9 +284,12 @@ async fn serve(
     };
     // CoreBluetooth waits forever for a desk that another computer holds.
     if !matches!(tokio::time::timeout(Duration::from_secs(10), setup).await, Ok(Ok(()))) {
+        // On Windows this also drops the desk from the list of found ones, so it only counts again if it is still there.
         let _ = desk.disconnect().await;
+        *refusals += 1;
         return End::Lost;
     }
+    *refusals = 0;
     state.send_modify(|s| s.id = Some(desk.id().to_string()));
     let chars: HashMap<Uuid, Characteristic> = desk.characteristics().into_iter().map(|c| (c.uuid, c)).collect();
     let (Some(position), true, true) = (chars.get(&POSITION), chars.contains_key(&COMMAND), chars.contains_key(&REFERENCE)) else {
@@ -462,6 +476,12 @@ fn needs_pairing(connected: bool, earlier_drops: u32) -> bool {
     connected || earlier_drops >= 3
 }
 
+/// What to show while trying again. Windows cannot connect to a desk whose pairing is no longer valid, for example
+/// after pairing it on another system on the same computer, and gives no reason.
+fn status_after(refusals: u32, usual: Status, windows: bool) -> Status {
+    if windows && refusals >= 3 { Status::NotAnswering } else { usual }
+}
+
 async fn disconnect(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, end: End) -> End {
     stop(desk, chars).await;
     let _ = desk.disconnect().await;
@@ -572,6 +592,15 @@ mod tests {
     }
 
     #[test]
+    fn hint_to_pair_again_after_three_refusals_on_windows() {
+        assert_eq!(status_after(0, Status::Searching, true), Status::Searching);
+        assert_eq!(status_after(2, Status::Connecting, true), Status::Connecting);
+        assert_eq!(status_after(3, Status::Searching, true), Status::NotAnswering);
+        assert_eq!(status_after(4, Status::Connecting, true), Status::NotAnswering);
+        assert_eq!(status_after(9, Status::Searching, false), Status::Searching);
+    }
+
+    #[test]
     fn linak_uuids() {
         assert_eq!(CONTROL.to_string(), "99fa0001-338a-1024-8a49-009c0215f78a");
         assert_eq!(REFERENCE.to_string(), "99fa0031-338a-1024-8a49-009c0215f78a");
@@ -580,7 +609,7 @@ mod tests {
     #[test]
     fn every_status_is_translated() {
         use Status::*;
-        for s in [Starting, Searching, Connecting, Connected, Paused, BluetoothOff, Unauthorized, Unavailable, PairingNeeded, Disconnected] {
+        for s in [Starting, Searching, Connecting, Connected, Paused, BluetoothOff, Unauthorized, Unavailable, PairingNeeded, NotAnswering, Disconnected] {
             assert_ne!(crate::i18n::all().get(s.label()), None, "{:?}", s);
         }
     }

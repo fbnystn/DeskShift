@@ -60,6 +60,7 @@ const STRINGS: &[(&str, &str)] = &[
     ("Bluetooth is not available", "Bluetooth nicht verfügbar"),
     ("Disconnected", "Verbindung getrennt"),
     ("Hold the Bluetooth button on the desk, then reconnect", "Bluetooth-Taste am Tisch gedrückt halten, dann neu verbinden"),
+    ("The desk does not answer. Remove it in the Bluetooth settings and pair it again.", "Tisch antwortet nicht. In den Bluetooth-Einstellungen entfernen und neu koppeln."),
     ("Connected", "Verbunden"),
     ("Paused while you are away", "Pausiert, solange du weg bist"),
     ("Automatic switching needs idle detection, which is not available here", "Automatischer Wechsel braucht eine Leerlauferkennung, die hier nicht verfügbar ist"),

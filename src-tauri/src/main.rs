@@ -520,6 +520,11 @@ fn main() {
     if std::env::var_os("GDK_BACKEND").is_none() {
         std::env::set_var("GDK_BACKEND", "x11");
     }
+    // WebKit's GPU painting threads can crash in the NVIDIA driver when the app quits. The CPU is enough for the panel.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_SKIA_ENABLE_CPU_RENDERING").is_none() {
+        std::env::set_var("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1");
+    }
     let builder = tauri::Builder::default()
         // Must be the first plugin. Two running copies would each move the desk on their own timer.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_panel(app)));

@@ -50,8 +50,8 @@ mod notification {
     const SERVICE: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
 
-    /// The shown notification's id and when its text last changed.
-    static SHOWN: Mutex<Option<(u32, f64)>> = Mutex::new(None);
+    /// The shown notification's id.
+    static SHOWN: Mutex<Option<u32>> = Mutex::new(None);
     /// Counts hides, so a Notify reply that arrives after a hide closes its notification instead of keeping it.
     static HIDES: AtomicU64 = AtomicU64::new(0);
 
@@ -75,17 +75,17 @@ mod notification {
         send(text, can_postpone);
     }
 
-    /// KDE redraws a replaced notification visibly, so the countdown changes at most every 10 s.
     pub fn update(_app: &AppHandle, text: &str, can_postpone: bool) {
-        let due = SHOWN.lock().unwrap().is_some_and(|(_, at)| controller::now() - at >= 10.0);
-        if due {
+        // Without an id yet this would show a second notification.
+        let shown = SHOWN.lock().unwrap().is_some();
+        if shown {
             send(text, can_postpone);
         }
     }
 
     pub fn hide(_app: &AppHandle) {
         HIDES.fetch_add(1, Ordering::SeqCst);
-        let Some((id, _)) = SHOWN.lock().unwrap().take() else { return };
+        let Some(id) = SHOWN.lock().unwrap().take() else { return };
         tauri::async_runtime::spawn(close(id));
     }
 
@@ -96,7 +96,7 @@ mod notification {
     }
 
     fn send(text: &str, can_postpone: bool) {
-        let replaces = SHOWN.lock().unwrap().map_or(0, |(id, _)| id);
+        let replaces = SHOWN.lock().unwrap().unwrap_or(0);
         let text = text.to_string();
         let hides = HIDES.load(Ordering::SeqCst);
         tauri::async_runtime::spawn(async move {
@@ -118,7 +118,7 @@ mod notification {
                 .await;
             let Some(id) = reply.ok().and_then(|r| r.body().deserialize::<u32>().ok()) else { return };
             if HIDES.load(Ordering::SeqCst) == hides {
-                *SHOWN.lock().unwrap() = Some((id, controller::now()));
+                *SHOWN.lock().unwrap() = Some(id);
             } else {
                 close(id).await;
             }
@@ -135,7 +135,7 @@ mod notification {
         let mut signals = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
         while let Some(Ok(message)) = signals.next().await {
             let Ok((id, action)) = message.body().deserialize::<(u32, String)>() else { continue };
-            if SHOWN.lock().unwrap().map(|(shown, _)| shown) != Some(id) {
+            if *SHOWN.lock().unwrap() != Some(id) {
                 continue;
             }
             let state = app.state::<AppState>();

@@ -294,6 +294,13 @@ pub fn keep_connection(idle: Option<f64>, moving: bool) -> bool {
     moving || idle.map_or(true, |i| i < RELEASE_AFTER)
 }
 
+/// Whether the notification's countdown needs new text: every 10 s, then each of the last 5 s.
+/// Not every second, because KDE redraws a replaced notification visibly.
+pub fn countdown_text_due(before: u32, now: u32) -> bool {
+    let step = |s: u32| if s <= 5 { s } else { s.div_ceil(10) * 10 };
+    step(before) != step(now)
+}
+
 /// Menu bar and tooltip text: the countdown while a warning runs, else the height.
 pub fn tray_text(height: Option<&str>, countdown: Option<u32>) -> String {
     match (countdown, height) {
@@ -528,6 +535,13 @@ mod tests {
     fn tray_text_shows_height() {
         assert_eq!(tray_text(Some("74 cm"), None), "↕ 74 cm");
         assert_eq!(tray_text(None, None), "↕ –");
+    }
+
+    #[test]
+    fn countdown_text_every_10s_then_every_second() {
+        let due: Vec<u32> = (0..30).rev().filter(|&s| countdown_text_due(s + 1, s)).collect();
+        assert_eq!(due, [20, 10, 5, 4, 3, 2, 1, 0]);
+        assert!(countdown_text_due(21, 19), "a skipped second does not skip the update");
     }
 
     #[test]

@@ -228,7 +228,7 @@ async fn find(adapter: &Adapter, state: &watch::Sender<DeskState>, known: Option
             tokio::time::sleep(Duration::from_secs(2)).await;
             continue;
         }
-        let status = status_after(*refusals, Status::Searching, cfg!(windows));
+        let status = status_after(*refusals, Status::Searching, cfg!(not(target_os = "macos")));
         state.send_if_modified(|s| std::mem::replace(&mut s.status, status) != status);
         let connected = RetrievePeripheralsOptions { services: Some(vec![CONTROL]), ..Default::default() };
         let connected = adapter.retrieve_peripherals(connected).await.unwrap_or_default();
@@ -275,7 +275,7 @@ async fn serve(
     drops: &mut u32,
     refusals: &mut u32,
 ) -> End {
-    state.send_modify(|s| s.status = status_after(*refusals, Status::Connecting, cfg!(windows)));
+    state.send_modify(|s| s.status = status_after(*refusals, Status::Connecting, cfg!(not(target_os = "macos"))));
     let Ok(mut events) = adapter.events().await else { return End::Lost };
     let setup = async {
         desk.connect().await?;
@@ -283,10 +283,11 @@ async fn serve(
         Ok::<_, btleplug::Error>(())
     };
     // CoreBluetooth waits forever for a desk that another computer holds.
-    if !matches!(tokio::time::timeout(Duration::from_secs(10), setup).await, Ok(Ok(()))) {
+    let setup = tokio::time::timeout(Duration::from_secs(10), setup).await;
+    if !matches!(setup, Ok(Ok(()))) {
         // On Windows this also drops the desk from the list of found ones, so it only counts again if it is still there.
         let _ = desk.disconnect().await;
-        *refusals += 1;
+        *refusals = refusals_after(*refusals, setup.is_err(), cfg!(target_os = "linux"));
         return End::Lost;
     }
     *refusals = 0;
@@ -476,10 +477,16 @@ fn needs_pairing(connected: bool, earlier_drops: u32) -> bool {
     connected || earlier_drops >= 3
 }
 
-/// What to show while trying again. Windows cannot connect to a desk whose pairing is no longer valid, for example
-/// after pairing it on another system on the same computer, and gives no reason.
-fn status_after(refusals: u32, usual: Status, windows: bool) -> Status {
-    if windows && refusals >= 3 { Status::NotAnswering } else { usual }
+/// Counts a failed connection. BlueZ also "finds" a paired desk that is out of reach or connected to another computer;
+/// connecting then times out, while a desk that refuses the pairing hangs up at once.
+fn refusals_after(earlier: u32, timed_out: bool, linux: bool) -> u32 {
+    if linux && timed_out { 0 } else { earlier + 1 }
+}
+
+/// What to show while trying again. Windows and Linux cannot connect to a desk whose pairing is no longer valid, for
+/// example after pairing it on another system on the same computer, and give no reason.
+fn status_after(refusals: u32, usual: Status, hint: bool) -> Status {
+    if hint && refusals >= 3 { Status::NotAnswering } else { usual }
 }
 
 async fn disconnect(desk: &Peripheral, chars: &HashMap<Uuid, Characteristic>, end: End) -> End {
@@ -592,12 +599,19 @@ mod tests {
     }
 
     #[test]
-    fn hint_to_pair_again_after_three_refusals_on_windows() {
+    fn hint_to_pair_again_after_three_refusals() {
         assert_eq!(status_after(0, Status::Searching, true), Status::Searching);
         assert_eq!(status_after(2, Status::Connecting, true), Status::Connecting);
         assert_eq!(status_after(3, Status::Searching, true), Status::NotAnswering);
         assert_eq!(status_after(4, Status::Connecting, true), Status::NotAnswering);
         assert_eq!(status_after(9, Status::Searching, false), Status::Searching);
+    }
+
+    #[test]
+    fn a_desk_out_of_reach_is_no_refusal_on_linux() {
+        assert_eq!(refusals_after(2, false, true), 3);
+        assert_eq!(refusals_after(2, true, true), 0);
+        assert_eq!(refusals_after(2, true, false), 3);
     }
 
     #[test]

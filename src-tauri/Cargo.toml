@@ -30,6 +30,7 @@ tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
 windows-sys = { version = "0.101", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19" # the version Tauri uses
 zbus = { version = "6", default-features = false, features = ["tokio"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

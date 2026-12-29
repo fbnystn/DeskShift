@@ -18,6 +18,8 @@ use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+#[cfg(target_os = "linux")]
+use gtk::prelude::*;
 #[cfg(target_os = "macos")]
 use tauri_plugin_positioner::{Position, WindowExt};
 use tauri_plugin_autostart::ManagerExt;
@@ -405,6 +407,43 @@ static PANEL_SIZE: Mutex<Option<tauri::PhysicalSize<u32>>> = Mutex::new(None);
 #[cfg(target_os = "linux")]
 static HIDDEN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 
+fn hide_unfocused(panel: &tauri::Window) {
+    let _ = panel.hide();
+    #[cfg(target_os = "linux")]
+    {
+        *HIDDEN_AT.lock().unwrap() = Some(std::time::Instant::now());
+    }
+}
+
+/// Whether a drop-down list or context menu of the panel is open. In GTK these are windows of their own and take the
+/// focus from the panel.
+#[cfg(target_os = "linux")]
+fn popup_open() -> bool {
+    gtk::Window::list_toplevels()
+        .iter()
+        .filter_map(|w| w.downcast_ref::<gtk::Window>())
+        .any(|w| w.window_type() == gtk::WindowType::Popup && w.is_visible())
+}
+
+/// Closes the panel once its popup is gone, unless it got the focus back. That takes a moment, hence one more round.
+#[cfg(target_os = "linux")]
+fn hide_after_popup(panel: tauri::Window) {
+    let mut closed = false;
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+        if popup_open() {
+            closed = false;
+        } else if !closed {
+            closed = true;
+        } else {
+            if !panel.is_focused().unwrap_or(false) {
+                hide_unfocused(&panel);
+            }
+            return gtk::glib::ControlFlow::Break;
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}
+
 fn toggle_panel(app: &AppHandle, click: Option<PhysicalPosition<f64>>) {
     #[cfg(target_os = "linux")]
     if HIDDEN_AT.lock().unwrap().take().is_some_and(|t| logic::closed_by_this_click(t.elapsed())) {
@@ -509,11 +548,12 @@ fn main() {
             // The panel closes when it loses focus. A move to a saved height goes on; a held button is stopped by the page,
             // and without further nudges the desk halts by itself.
             if window.label() == "panel" && matches!(event, WindowEvent::Focused(false)) {
-                let _ = window.hide();
                 #[cfg(target_os = "linux")]
-                {
-                    *HIDDEN_AT.lock().unwrap() = Some(std::time::Instant::now());
+                if popup_open() {
+                    hide_after_popup(window.clone());
+                    return;
                 }
+                hide_unfocused(window);
             }
         })
         .setup(|app| {

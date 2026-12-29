@@ -9,7 +9,7 @@ Read from one IDÅSEN on 2026-12-23, with read requests only. Requests are `7F <
 
 | Function | Reply | Used today |
 |---|---|---|
-| Errors, `0003` (read, notify) | empty at rest, `01 00 3B` on an obstacle | yes, since step 2 |
+| Errors, `0003` (read, notify) | empty at rest, `01 00 3B` or `01 00 3C` on an obstacle | yes, since step 2 |
 | Product info `08` | `20 19 03 14 8C 01`, meaning unknown | no |
 | Clock `16` | 4 bytes that count up, probably seconds, then `53 00 00` | no |
 | Capabilities `80` | `23 01`: 3 slots, Bluetooth allowed; no one-touch drive, display or light | slots only |
@@ -30,7 +30,7 @@ The meaning of the replies comes from unofficial sources: [linak-desk-client](ht
 | Step | Benefit | Size | Open question before building |
 |---|---|---|---|
 | 1. Real base height | Correct height, also on other desks | done | The owner measured: the height shown with 62.5 cm matches |
-| 2. Say why a move stopped | No guessing after an obstacle | done | Observed: `01 00 3B` on an obstacle, down and up |
+| 2. Say why a move stopped | No guessing after an obstacle | done | Observed: `01 00 3B` on an obstacle, down and up; `01 00 3C` on another desk of the same model |
 | 3. Third position | One more height, and slots can be cleared | medium | Is a third height wanted? |
 | 4. Shared times | Same rhythm on every computer | medium | Can `88` be written, and what does the handset do with it? |
 

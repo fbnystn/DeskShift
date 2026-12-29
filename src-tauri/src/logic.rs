@@ -12,7 +12,7 @@ const RELEASE_AFTER: f64 = 300.0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
     Obstacle,
-    /// Any other error, as hex: only the code for an obstacle is known.
+    /// Any other error, as hex: only the codes for an obstacle are known.
     Other(String),
 }
 
@@ -20,8 +20,8 @@ pub enum Fault {
 pub fn parse_fault(data: &[u8]) -> Option<Fault> {
     match data {
         [] => None,
-        // Seen on the IDÅSEN when it met something, going down or up.
-        [0x01, 0x00, 0x3B] => Some(Fault::Obstacle),
+        // Seen on the IDÅSEN when it met something, going down or up; 3C on a second desk of the same model.
+        [0x01, 0x00, 0x3B | 0x3C] => Some(Fault::Obstacle),
         _ => Some(Fault::Other(data.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "))),
     }
 }
@@ -468,6 +468,7 @@ mod tests {
     #[test]
     fn faults() {
         assert_eq!(parse_fault(&[0x01, 0x00, 0x3B]), Some(Fault::Obstacle));
+        assert_eq!(parse_fault(&[0x01, 0x00, 0x3C]), Some(Fault::Obstacle));
         assert_eq!(parse_fault(&[]), None, "recovered");
         assert_eq!(parse_fault(&[0x01, 0x00, 0x0A]), Some(Fault::Other("01 00 0A".into())));
     }

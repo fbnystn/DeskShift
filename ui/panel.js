@@ -241,6 +241,8 @@ async function start() {
   // The content can change height without a new state, e.g. on Linux, where a hidden window gets its real width
   // and so its line breaks only once it is shown.
   new ResizeObserver(fit).observe(document.querySelector('main'));
+  // It may have opened on a smaller monitor.
+  window.addEventListener('focus', fit);
   await listen('state', (e) => render(e.payload));
   // The state changes rarely while the timer runs, so the minutes left are counted down here.
   setInterval(() => { if (last) render(last); }, 60000);

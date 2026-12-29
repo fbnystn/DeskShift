@@ -826,6 +826,7 @@ dependencies = [
  "btleplug",
  "dirs 6.0.0",
  "futures",
+ "gtk",
  "serde",
  "serde_json",
  "sys-locale",

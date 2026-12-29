@@ -358,7 +358,7 @@ pub fn remember_desk(previous: Option<&str>, current: Option<&str>) -> bool {
     current.is_some() && current != previous
 }
 
-/// Where to put the panel for a tray click at `click` (Linux): centred on the click, above it when the tray is in
+/// Where to put the panel for a tray click at `click` (Linux, Windows): centred on the click, above it when the tray is in
 /// the lower half of the screen and below it otherwise, and always fully on the monitor. All values in pixels;
 /// `monitor` is (x, y, width, height).
 pub fn panel_position(click: (f64, f64), panel: (f64, f64), monitor: (f64, f64, f64, f64)) -> (f64, f64) {
@@ -369,9 +369,16 @@ pub fn panel_position(click: (f64, f64), panel: (f64, f64), monitor: (f64, f64, 
     (x, y.clamp(my + MARGIN, (my + mh - panel.1 - MARGIN).max(my + MARGIN)))
 }
 
+/// The panel's height for `content`, so that it fits in `free` pixels of the monitor; the page scrolls if it does not.
+pub fn panel_height(content: f64, free: f64, scale: f64) -> f64 {
+    // The margins of `panel_position` and the invisible border on Windows.
+    const AROUND: f64 = 26.0;
+    content.min(free / scale - AROUND).clamp(120.0, 900.0)
+}
+
 /// A point at the right end of the taskbar, for placing the panel before the tray icon was clicked: below the free
 /// area if the taskbar is at the bottom, else above it. Monitor and free area as (x, y, width, height).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn tray_guess(monitor: (f64, f64, f64, f64), free: (f64, f64, f64, f64)) -> (f64, f64) {
     let above = free.1 - monitor.1;
     let below = (monitor.1 + monitor.3) - (free.1 + free.3);
@@ -406,6 +413,14 @@ mod tests {
 
     const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 1920.0, 1080.0);
     const PANEL: (f64, f64) = (260.0, 400.0);
+
+    #[test]
+    fn panel_no_higher_than_the_screen() {
+        assert_eq!(panel_height(763.0, 1392.0, 1.0), 763.0);
+        assert_eq!(panel_height(763.0, 1008.0, 1.5), 646.0);
+        assert_eq!(panel_height(2000.0, 2100.0, 1.0), 900.0);
+        assert_eq!(panel_height(0.0, 1392.0, 1.0), 120.0);
+    }
 
     #[test]
     fn panel_above_a_bottom_tray() {

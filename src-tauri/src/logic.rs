@@ -12,7 +12,7 @@ const RELEASE_AFTER: f64 = 300.0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
     Obstacle,
-    /// Any other error, as hex: only the code for an obstacle is known.
+    /// Any other error, as hex: only the codes for an obstacle are known.
     Other(String),
 }
 
@@ -20,8 +20,8 @@ pub enum Fault {
 pub fn parse_fault(data: &[u8]) -> Option<Fault> {
     match data {
         [] => None,
-        // Seen on the IDÅSEN when it met something, going down or up.
-        [0x01, 0x00, 0x3B] => Some(Fault::Obstacle),
+        // Seen on the IDÅSEN when it met something, going down or up; 3C on a second desk of the same model.
+        [0x01, 0x00, 0x3B | 0x3C] => Some(Fault::Obstacle),
         _ => Some(Fault::Other(data.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "))),
     }
 }
@@ -294,6 +294,13 @@ pub fn keep_connection(idle: Option<f64>, moving: bool) -> bool {
     moving || idle.map_or(true, |i| i < RELEASE_AFTER)
 }
 
+/// Whether the notification's countdown needs new text: every 10 s, then each of the last 5 s.
+/// Not every second, because KDE redraws a replaced notification visibly.
+pub fn countdown_text_due(before: u32, now: u32) -> bool {
+    let step = |s: u32| if s <= 5 { s } else { s.div_ceil(10) * 10 };
+    step(before) != step(now)
+}
+
 /// Menu bar and tooltip text: the countdown while a warning runs, else the height.
 pub fn tray_text(height: Option<&str>, countdown: Option<u32>) -> String {
     match (countdown, height) {
@@ -468,6 +475,7 @@ mod tests {
     #[test]
     fn faults() {
         assert_eq!(parse_fault(&[0x01, 0x00, 0x3B]), Some(Fault::Obstacle));
+        assert_eq!(parse_fault(&[0x01, 0x00, 0x3C]), Some(Fault::Obstacle));
         assert_eq!(parse_fault(&[]), None, "recovered");
         assert_eq!(parse_fault(&[0x01, 0x00, 0x0A]), Some(Fault::Other("01 00 0A".into())));
     }
@@ -527,6 +535,13 @@ mod tests {
     fn tray_text_shows_height() {
         assert_eq!(tray_text(Some("74 cm"), None), "↕ 74 cm");
         assert_eq!(tray_text(None, None), "↕ –");
+    }
+
+    #[test]
+    fn countdown_text_every_10s_then_every_second() {
+        let due: Vec<u32> = (0..30).rev().filter(|&s| countdown_text_due(s + 1, s)).collect();
+        assert_eq!(due, [20, 10, 5, 4, 3, 2, 1, 0]);
+        assert!(countdown_text_due(21, 19), "a skipped second does not skip the update");
     }
 
     #[test]

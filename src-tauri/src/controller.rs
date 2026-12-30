@@ -81,7 +81,7 @@ fn step(app: &AppHandle, now: f64, idle: Option<f64>, idle_unavailable: bool) {
     let before = std::mem::replace(&mut *state.view.lock().unwrap(), view.clone());
     match (before.countdown, view.countdown, warning_text) {
         (None, Some(_), Some(text)) => warning::show(app, &text, can_postpone),
-        (Some(_), Some(_), Some(text)) => warning::update(app, &text, can_postpone),
+        (Some(b), Some(n), Some(text)) if logic::countdown_text_due(b, n) => warning::update(app, &text, can_postpone),
         (Some(_), None, _) => warning::hide(app),
         _ => {}
     }

@@ -1,4 +1,5 @@
 # Tests the Rust app and builds unsigned test packages for macOS, Windows and Linux.
+# On main it then tags a new version from Cargo.toml and starts the release.
 name: CI
 
 on:
@@ -59,3 +60,30 @@ jobs:
             src-tauri/target/release/bundle/DeskShift-macos.zip
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/deb/*.deb
+
+  # Only after the builds passed, because a version tag cannot be moved or deleted.
+  tag:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag a new version and start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected version '$version' in Cargo.toml"; exit 1; }
+          tag="v$version"
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")"
+          if [ -n "$found" ]; then
+            echo "$tag already exists, nothing to release."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          # A tag created with the workflow token does not start release.yml by itself.
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"

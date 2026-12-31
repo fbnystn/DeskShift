@@ -52,7 +52,7 @@ UUID pattern `99FAxxxx-338A-1024-8A49-009C0215F78A`. Scan for service `0001`. Co
   - **Mac and Windows:** a system notification via `tauri-plugin-notification`. Decided by the owner after the first Mac test, instead of a window of its own. A click opens the panel, which shows the countdown, “Move now” and “Move later” during the warning. Accepted trade-off: macOS hides notifications by default while the screen is shared or mirrored; the system setting “Allow notifications when mirroring or sharing the display” changes that.
   - **KDE/Wayland:** a notification via `org.freedesktop.Notifications` with “critical” urgency and the actions “Move now”/“Move later”. The countdown is updated through `replaces_id`, every 10 s and then each of the last 5 s.
 - **Pairing:** The Mac pairs automatically on first access. On Windows and Linux, the desk is paired once in the system's Bluetooth settings (the README explains it).
-- **Releases:** A `v2.*` tag builds in a matrix:
+- **Releases:** A new version in `Cargo.toml` on `main` is tagged once CI has passed there. The `v2.*` tag builds in a matrix:
   - **Mac:** `.app` as a ZIP, signed and notarized with the existing secrets.
   - **Windows:** `.msi` installer, unsigned. Decided by the owner: SmartScreen warns on the first start; signing can be added later.
   - **Linux:** `.deb` for Kubuntu.

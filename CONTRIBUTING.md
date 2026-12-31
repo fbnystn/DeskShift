@@ -23,4 +23,6 @@ Good to know:
 Contributions are published under the [MIT license](LICENSE).
 
 ## Publish a new version
-For the maintainer. Set `version` in `src-tauri/Cargo.toml` with a pull request. After the merge, push the matching tag, such as `v2.1.0`. Version tags cannot be moved or deleted afterwards. The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
+For the maintainer. Set `version` in `src-tauri/Cargo.toml` with a pull request. **Merging it publishes the version:** once the tests and builds on `main` have passed, `.github/workflows/ci.yml` creates the matching tag, such as `v2.1.0`, and starts the release. Version tags cannot be moved or deleted afterwards. If the tag exists but the release did not start, run the workflow “Release” by hand on GitHub and choose the tag. Pushing a tag yourself still works too.
+
+The workflow `.github/workflows/release.yml` builds all three systems, signs and notarizes the macOS app and creates a release. It needs these repository secrets: `DEVELOPER_ID_P12` (certificate as Base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8` (App Store Connect API key), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
